@@ -12,6 +12,10 @@
   <a href="https://github.com/Nulifyer/vscode-git-graph/issues">Report an issue</a>
 </p>
 
+<p align="center">
+  <img src="resources/screenshot.png" alt="The Git Graphity view in VS Code's Dark Modern theme: six coloured branch lanes beside the commit list, with labels for the checked-out branch, local and remote branches, and a tag" width="1000">
+</p>
+
 Git Graphity brings your repository history and Git workflows into one interactive view in VS Code. Explore branches, inspect changes, search every commit, and manage worktrees and rebases without leaving your editor.
 
 ## Your repository, at a glance

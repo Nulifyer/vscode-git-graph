@@ -10,7 +10,7 @@ out/**/*.d.ts
 out/**/*.js.map
 out/*.d.ts
 out/*.js.map
-resources/demo.gif
+resources/screenshot.png
 src/
 tests/
 web/
