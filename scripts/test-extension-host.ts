@@ -24,7 +24,7 @@ const webviewProbe = `
   window.acquireVsCodeApi = () => (api = acquire());
   let stage = 'history';
   let rows = 0;
-  let lastGraphPath, lastPaletteSize;
+  let lastGraphPath, lastPalette;
   const color = value => {
     const element = document.createElement('span');
     element.style.color = value;
@@ -109,11 +109,11 @@ const webviewProbe = `
         const style = getComputedStyle(label);
         return {type:label.className,foreground:style.color,background:style.backgroundColor,border:style.borderTopColor,lane:lane(label),contrast:contrast(style.color,style.backgroundColor)};
       }),
-      // The graph is only drawn again when the theme has a different number of lane colours
-      sameGraph: graphPath === lastGraphPath || palette.length !== lastPaletteSize
+      // Lane colours are assigned from the palette, so the graph is only drawn again when the theme changes its lane colours
+      sameGraph: graphPath === lastGraphPath || palette.join() !== lastPalette
     });
     lastGraphPath = graphPath;
-    lastPaletteSize = palette.length;
+    lastPalette = palette.join();
   });
   const timer = setInterval(() => {
     if (!api) return;
