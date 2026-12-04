@@ -1,5 +1,12 @@
 # Change Log
 
+## 1.34.0 - 2026-12-04
+
+- Take graph colors from the active theme in a fixed order: the theme's current branch color, then blue, yellow, green, red, magenta, cyan and orange. Colors are adjusted to stay visible on the editor background, and no colors brighter than the theme's own are added.
+- Give the default branch the theme's current branch color in every repository. Other branches keep their color as commits are added, filtered or loaded, and branches drawn side by side avoid similar colors.
+- Color branch, remote and tag labels to match their lane. Local and synced branches are solid, remote-only branches are dashed and unfilled, and the checked-out branch is filled, so they can be told apart without color.
+- Show a screenshot of the current view in the README.
+
 ## 1.33.1 - 2026-11-24
 
 - Make the expanded commit details easier to tell apart from the commit list. The panel now sits on a darker background with visible edges in every theme, including themes whose widget background matches the editor, and its left edge continues through the open commit's row.
