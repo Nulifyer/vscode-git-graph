@@ -732,7 +732,7 @@ export class GitGraphityView extends Disposable {
 		let body, numRepos = Object.keys(initialState.repos).length, colorVars = '', colorParams = '';
 		for (let i = 0; i < initialState.config.graph.colours.length; i++) {
 			colorVars += '--git-graphity-color' + i + ':' + initialState.config.graph.colours[i] + '; ';
-			colorParams += '[data-color="' + i + '"]{--git-graphity-color:var(--git-graphity-color' + i + ');} ';
+			colorParams += '[data-color="' + i + '"]{--git-graphity-color:var(--git-graphity-color' + i + '); --git-graphity-on-color:var(--git-graphity-on-color' + i + ', var(--vscode-editor-background));} ';
 		}
 
 		if (this.dataSource.isGitExecutableUnknown()) {
@@ -741,7 +741,7 @@ export class GitGraphityView extends Disposable {
 			<p class="unableToLoadMessage">${UNABLE_TO_FIND_GIT_MSG}</p>
 			</body>`;
 		} else if (numRepos > 0) {
-			body = `<body data-theme-graph-colours="${initialState.config.graph.colours[0].startsWith('var(--vscode-')}">
+			body = `<body>
 			<div id="view" tabindex="-1">
 				<div id="controls">
 					<span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>

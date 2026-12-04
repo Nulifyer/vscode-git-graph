@@ -193,18 +193,18 @@ code{
 .graphTooltipRef{
 	margin:2px;
 	padding:0 5px;
-	background-color:var(--vscode-badge-background);
+	background-color:color-mix(in srgb, var(--git-graphity-color) 22%, var(--vscode-menu-background)); /* The tooltip's lane colour, as on reference labels */
 	border-radius:5px;
-	border:1px solid var(--git-graphity-border);
+	border:1px solid var(--git-graphity-color);
 	vertical-align:top;
 	font-size:12px;
 	cursor:default;
-	color:var(--vscode-badge-foreground);
+	color:var(--vscode-menu-foreground);
 }
 .graphTooltipCombinedRef{
 	margin-left:5px;
 	padding-left:5px;
-	border-left:1px solid var(--git-graphity-border);
+	border-left:1px solid color-mix(in srgb, currentColor 35%, transparent);
 	font-style:italic;
 }
 
@@ -304,10 +304,10 @@ code{
 	line-height:18px;
 	margin:2px 5px 0 0;
 	padding:0 6px;
-	border:1px solid var(--git-graphity-border);
+	border:1px solid var(--git-graphity-color);
 	border-radius:5px;
-	background-color:var(--vscode-badge-background);
-	color:var(--vscode-badge-foreground);
+	background-color:color-mix(in srgb, var(--git-graphity-color) 22%, var(--vscode-editor-background)); /* The hidden labels are on this row's lane */
+	color:var(--vscode-editor-foreground, var(--vscode-foreground));
 	font-size:12px;
 	cursor:pointer;
 }
@@ -785,45 +785,56 @@ svg.openFolderIcon, svg.closedFolderIcon, svg.fileIcon{
 
 /* Ref labels */
 
+/* A label takes the colour of the lane its commit is on: a tint of it behind the editor's text colour, which stays readable
+   whatever the lane colour is. The checked-out branch is filled with the lane colour and uses the text colour paired with it. */
 .gitRef{
 	display:inline-block;
 	height:18px;
 	line-height:18px;
 	margin-top:2px;
 	margin-right:5px;
-	background-color:var(--vscode-badge-background);
+	background-color:color-mix(in srgb, var(--git-graphity-color) 22%, var(--vscode-editor-background));
 	border-radius:5px;
-	border:1px solid var(--git-graphity-border);
+	border:1px solid var(--git-graphity-color);
 	vertical-align:top;
 	font-size:12px;
 	cursor:default;
 	overflow:hidden;
-	color:var(--vscode-badge-foreground);
+	color:var(--vscode-editor-foreground, var(--vscode-foreground));
 }
 .gitRef.active{
-	border-color:var(--git-graphity-color);
-}
-body[data-theme-graph-colours="true"] .gitRef.active{
 	background-color:var(--git-graphity-color);
-	color:var(--vscode-scmGraph-historyItemHoverLabelForeground, var(--vscode-editor-background));
-}
-body[data-theme-graph-colours="true"] .gitRef.active > svg{
-	background-color:transparent;
-	fill:currentColor;
-}
-.gitRef.remote > svg{
-	background-color:var(--vscode-scmGraph-historyItemRemoteRefColor, var(--git-graphity-color));
+	color:var(--git-graphity-on-color, var(--vscode-editor-background));
 }
 .gitRef.active .gitRefName{
 	font-weight:bold;
 }
 .gitRef > svg{
 	background-color:var(--git-graphity-color);
-	fill:var(--vscode-editor-background);
+	fill:var(--git-graphity-on-color, var(--vscode-editor-background));
 	width:14px;
 	height:14px;
 	padding:2px;
 	vertical-align:top;
+}
+/* The label of the checked-out branch is filled already. */
+.gitRef.active > svg{
+	background-color:transparent;
+	fill:currentColor;
+}
+/* A remote branch shown without its local branch (there is none, or it is ahead or behind) is recessed: no fill, a dashed
+   edge, an outlined icon and an italic name, like the remote part of a branch that is in sync. The shape tells it apart
+   from a local branch without relying on colour. A remote's HEAD is a remote branch too; tags are local and stay solid. */
+.gitRef.remote, .graphTooltipRef.remote{
+	background-color:transparent;
+	border-style:dashed;
+}
+.gitRef.remote > svg{
+	background-color:transparent;
+	fill:var(--git-graphity-color);
+}
+.gitRef.remote .gitRefName, .graphTooltipRef.remote{
+	font-style:italic;
 }
 
 .gitRefName, .gitRefHeadRemote{
@@ -838,7 +849,7 @@ body[data-theme-graph-colours="true"] .gitRef.active > svg{
 	text-overflow:ellipsis;
 	white-space:nowrap;
 	vertical-align:top;
-	border-left:1px solid var(--git-graphity-border);
+	border-left:1px solid color-mix(in srgb, currentColor 35%, transparent);
 	font-style:italic;
 }
 
@@ -1289,8 +1300,8 @@ label > input[type=radio]:checked ~ .customRadio:after{
 #commitTable tr.commit.tagMarker{
 	--git-graphity-color:color-mix(in srgb, var(--vscode-foreground) 55%, var(--vscode-editor-background));
 }
-/* Marker tags are outline-only like the diamond, so they read as secondary to badge-filled branch and tag labels.
-   Text uses the muted row mix on the editor background (at least 4.5:1 in the bundled themes) instead of the badge pair. */
+/* Marker tags are outline-only like the diamond, so they read as secondary to the tinted branch and tag labels.
+   Text uses the muted row mix on the editor background (at least 4.5:1 in the bundled themes) instead of the label text colour. */
 #commitTable tr.commit.tagMarker .gitRef.tag{
 	background-color:transparent;
 	color:color-mix(in srgb, var(--vscode-foreground) 72%, var(--vscode-editor-background));

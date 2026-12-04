@@ -42,6 +42,19 @@ const VIEW_COLUMN_MAPPING: { [column: string]: vscode.ViewColumn } = {
 	'Nine': vscode.ViewColumn.Nine
 };
 
+// The Webview replaces these with a palette derived from the theme (see graphThemePalette), which has at most this many
+// colours. These are built from theme colours alone, and stay live when Visual Studio Code changes theme.
+const THEME_GRAPH_COLOURS: ReadonlyArray<string> = [
+	'var(--vscode-charts-blue)',
+	'var(--vscode-charts-red)',
+	'var(--vscode-charts-green)',
+	'var(--vscode-charts-yellow)',
+	'var(--vscode-charts-purple)',
+	'var(--vscode-charts-orange)',
+	'color-mix(in oklch, var(--vscode-charts-blue), var(--vscode-charts-green))',
+	'color-mix(in oklch, var(--vscode-charts-red), var(--vscode-charts-purple))'
+];
+
 /**
  * Represents the users configuration of Git Graphity Extension Settings.
  */
@@ -273,15 +286,8 @@ class Config {
 			? colours.filter((v) => typeof v === 'string' && v.match(/^\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgb[a]?\s*\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\))\s*$/) !== null)
 			: [];
 		return {
-			// CSS variables keep SVG and reference colours live when VS Code changes theme.
-			colours: customColours.length > 0 ? customColours : [
-				'var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))',
-				'var(--vscode-scmGraph-foreground1, var(--vscode-charts-yellow))',
-				'var(--vscode-scmGraph-foreground2, var(--vscode-charts-red))',
-				'var(--vscode-scmGraph-foreground3, var(--vscode-charts-orange))',
-				'var(--vscode-scmGraph-foreground4, var(--vscode-charts-blue))',
-				'var(--vscode-scmGraph-foreground5, var(--vscode-charts-purple))'
-			],
+			colours: customColours.length > 0 ? customColours : THEME_GRAPH_COLOURS,
+			themeColours: customColours.length === 0,
 			style: this.getRenamedExtensionSetting<string>('graph.style', 'graphStyle', 'rounded') === 'angular'
 				? GraphStyle.Angular
 				: GraphStyle.Rounded,

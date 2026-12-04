@@ -52,7 +52,7 @@ EXTENSION_UNDER_TEST=/path/to/extracted/extension bun scripts/test-extension-hos
 EXTENSION_UNDER_TEST=/path/to/extracted/extension bun scripts/test-history-workflows.ts
 ```
 
-For a custom theme, set `VSCODE_TEST_THEME_EXTENSION` to its extension directory and `VSCODE_TEST_THEME_NAME` to its theme ID. Set `VSCODE_TEST_GRAPH_COLOURS` to a JSON array to check an explicit graph palette. These settings affect only the temporary test profile.
+For a custom theme, set `VSCODE_TEST_THEME_EXTENSION` to its extension directory and `VSCODE_TEST_THEME_NAME` to its theme ID. Set `VSCODE_TEST_GRAPH_COLOURS` to a JSON array to check an explicit graph palette. Set `VSCODE_TEST_LAUNCH_ARGS` to pass extra arguments to VS Code, such as `--ozone-platform=headless --ozone-override-screen-size=1920,1080` on Linux without a display. These settings affect only the temporary test profile.
 
 ## Submit a change
 

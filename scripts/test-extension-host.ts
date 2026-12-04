@@ -24,7 +24,7 @@ const webviewProbe = `
   window.acquireVsCodeApi = () => (api = acquire());
   let stage = 'history';
   let rows = 0;
-  let firstGraphPath;
+  let lastGraphPath, lastPaletteSize;
   const color = value => {
     const element = document.createElement('span');
     element.style.color = value;
@@ -35,8 +35,9 @@ const webviewProbe = `
   };
   const contrast = (foreground, background) => {
     const luminance = value => {
+      // color-mix() results are reported as color(srgb r g b), with channels from 0 to 1
       const channels = value.match(/[\\d.]+/g).slice(0,3).map(Number).map(channel => {
-        channel /= 255;
+        if (!value.startsWith('color(srgb')) channel /= 255;
         return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
       });
       return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
@@ -82,16 +83,19 @@ const webviewProbe = `
     const icon = document.querySelector('#findBtn svg');
     const reference = document.querySelector('.gitRef.active');
     if (!graphPath || !dropdown || !icon || !reference) return;
+    const lane = element => color(getComputedStyle(element.closest('tr')).getPropertyValue('--git-graphity-color'));
+    const palette = [];
+    while (palette.length < Number(document.body.dataset.graphColours)) palette.push(color('var(--git-graphity-color' + palette.length + ')'));
     api.postMessage({
       command: '__hostThemeResult',
       theme: document.body.dataset.vscodeThemeId,
       cssTokens: Object.fromEntries((event.data.previewVariables || []).map(name => [name, getComputedStyle(document.body).getPropertyValue(name).trim()])),
       font: getComputedStyle(document.body).font,
       kind: document.body.dataset.vscodeThemeKind,
-      stroke: getComputedStyle(graphPath).stroke,
-      expectedStroke: color(event.data.customColor || 'var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))'),
-      secondaryStroke: [...document.querySelectorAll('#commitGraph path.line')].map(path => getComputedStyle(path).stroke),
-      expectedSecondaryStroke: color(event.data.secondaryColor || 'var(--vscode-scmGraph-foreground1, var(--vscode-charts-yellow))'),
+      palette,
+      paletteContrast: palette.map(value => contrast(value, color('var(--vscode-editor-background)'))),
+      expectedPalette: (event.data.customPalette || []).map(color),
+      strokes: [...document.querySelectorAll('#commitGraph path.line')].map(path => getComputedStyle(path).stroke),
       icon: getComputedStyle(icon).fill,
       expectedIcon: color('var(--vscode-icon-foreground, var(--vscode-foreground))'),
       dropdown: getComputedStyle(dropdown).backgroundColor,
@@ -99,17 +103,17 @@ const webviewProbe = `
       background: getComputedStyle(document.querySelector('#view')).backgroundColor,
       expectedBackground: color('var(--vscode-editor-background)'),
       referenceBackground: getComputedStyle(reference).backgroundColor,
-      referenceForeground: getComputedStyle(reference).color,
-      expectedReferenceBackground: color(event.data.customColor ? 'var(--vscode-badge-background)' : 'var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))'),
-      expectedReferenceForeground: color(event.data.customColor ? 'var(--vscode-badge-foreground)' : 'var(--vscode-scmGraph-historyItemHoverLabelForeground, var(--vscode-editor-background))'),
-      badgeForeground: color('var(--vscode-badge-foreground)'),
-      badgeBackground: color('var(--vscode-badge-background)'),
+      referenceLane: lane(reference),
+      referenceContrast: contrast(getComputedStyle(reference).color, getComputedStyle(reference).backgroundColor),
       inactiveLabels: [...document.querySelectorAll('.gitRef:not(.active)')].map(label => {
         const style = getComputedStyle(label);
-        return {type:label.className,foreground:style.color,background:style.backgroundColor,contrast:contrast(style.color,style.backgroundColor)};
+        return {type:label.className,foreground:style.color,background:style.backgroundColor,border:style.borderTopColor,lane:lane(label),contrast:contrast(style.color,style.backgroundColor)};
       }),
-      sameGraph: graphPath === firstGraphPath
+      // The graph is only drawn again when the theme has a different number of lane colours
+      sameGraph: graphPath === lastGraphPath || palette.length !== lastPaletteSize
     });
+    lastGraphPath = graphPath;
+    lastPaletteSize = palette.length;
   });
   const timer = setInterval(() => {
     if (!api) return;
@@ -124,7 +128,7 @@ const webviewProbe = `
       const details = document.querySelector('#cdv');
       if (!details || !details.textContent.includes('fixture.txt') || !details.textContent.includes('Main fixture update')) return;
       clearInterval(timer);
-      firstGraphPath = document.querySelector('#commitGraph path.line');
+      lastGraphPath = document.querySelector('#commitGraph path.line');
       api.postMessage({command: '__hostTestResult', rows, graphSvg: true, commitDetailsFile: 'fixture.txt'});
     }
   }, 100);
@@ -223,7 +227,7 @@ exports.run = async () => {
     });
     view.panel.webview.postMessage({command:'__hostDialogSample'});
   });
-  async function sampleTheme(theme, expectedPrimary) {
+  async function sampleTheme(theme, expectedFirst) {
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const sample = await new Promise((resolve, reject) => {
@@ -234,24 +238,29 @@ exports.run = async () => {
           listener.dispose();
           resolve(message);
         });
-        view.panel.webview.postMessage({command:'__hostThemeSample', customColor:${JSON.stringify(customPalette?.[0]) ?? 'undefined'}, secondaryColor:${JSON.stringify(customPalette?.[1]) ?? 'undefined'},previewVariables:[...new Set([...${JSON.stringify(previewVariables)},...(html.match(/--vscode-[\\w-]+/g)||[])])]});
+        view.panel.webview.postMessage({command:'__hostThemeSample', customPalette:${JSON.stringify(customPalette) ?? 'undefined'},previewVariables:[...new Set([...${JSON.stringify(previewVariables)},...(html.match(/--vscode-[\\w-]+/g)||[])])]});
       });
-      if (sample.theme !== theme || (expectedPrimary && sample.stroke !== expectedPrimary)) {
+      if (sample.theme !== theme || (expectedFirst && sample.palette[0] !== expectedFirst)) {
         await new Promise(resolve => setTimeout(resolve, 100));
         continue;
       }
-      assert.equal(sample.stroke, sample.expectedStroke, 'Primary lane follows the native reference color or explicit palette');
-      assert(sample.secondaryStroke.includes(sample.expectedSecondaryStroke), 'Merge lane follows the native graph palette or explicit palette');
+      if (${Boolean(customPalette)}) {
+        assert.deepEqual(sample.palette, sample.expectedPalette, 'An explicit palette overrides the theme');
+      } else {
+        assert(sample.palette.length >= 4 && sample.palette.length <= 8 && new Set(sample.palette).size === sample.palette.length, 'The theme palette has four to eight distinct colours');
+        for (const value of sample.paletteContrast) assert(value >= 4.5, 'Each theme palette colour is visible on the editor background');
+      }
+      for (const stroke of sample.strokes) assert(sample.palette.includes(stroke), 'Lanes are drawn in palette colours');
+      assert(new Set(sample.strokes).size > 1, 'The merged lane and the main lane have different colours');
       assert.equal(sample.icon, sample.expectedIcon, 'Toolbar icon follows icon.foreground');
       assert.equal(sample.dropdown, sample.expectedDropdown, 'Dropdown follows dropdown.background');
       assert.equal(sample.background, sample.expectedBackground, 'Graph surface follows editor.background');
-      assert.equal(sample.referenceBackground, sample.expectedReferenceBackground, 'Current branch label follows its native theme role');
-      assert.equal(sample.referenceForeground, sample.expectedReferenceForeground, 'Current branch label uses native contrasting text');
+      assert.equal(sample.referenceBackground, sample.referenceLane, 'Current branch label is filled with its lane colour');
+      assert(sample.referenceContrast >= 4.5, 'Current branch label text contrast is at least 4.5:1 in the tested theme');
       assert(sample.inactiveLabels.some(label=>label.type.includes('tag')), 'Real tag label was checked');
       assert(sample.inactiveLabels.some(label=>label.type.includes('head')), 'Inactive branch label was checked');
       for (const label of sample.inactiveLabels) {
-        assert.equal(label.foreground, sample.badgeForeground, 'Badge text uses the paired badge foreground');
-        assert.equal(label.background, sample.badgeBackground, 'Badge background uses the paired badge background');
+        assert.equal(label.border, label.lane, 'Inactive label is outlined in its lane colour');
         assert(label.contrast >= 4.5, 'Inactive label text contrast is at least 4.5:1 in the tested theme');
       }
       assert.equal(sample.sameGraph, true, 'Theme updates preserve graph DOM');
@@ -292,12 +301,14 @@ exports.run = async () => {
   }
   if (!${Boolean(customPalette)}) {
     const theme = ${JSON.stringify(themeNames.at(-1))};
-    await vscode.workspace.getConfiguration('workbench').update('colorCustomizations', {'scmGraph.historyItemRefColor':'#123456'}, vscode.ConfigurationTarget.Global);
-    await sampleTheme(theme, 'rgb(18, 52, 86)');
-    await vscode.workspace.getConfiguration('workbench').update('colorCustomizations', {'scmGraph.historyItemRefColor':'#abcdef'}, vscode.ConfigurationTarget.Global);
-    await sampleTheme(theme, 'rgb(171, 205, 239)');
+    // Colours that are already visible on the theme's background are used as they are
+    const dark = !themeSamples.at(-1).kind.endsWith('light');
+    await vscode.workspace.getConfiguration('workbench').update('colorCustomizations', {'scmGraph.historyItemRefColor':dark ? '#abcdef' : '#123456'}, vscode.ConfigurationTarget.Global);
+    await sampleTheme(theme, dark ? 'rgb(171, 205, 239)' : 'rgb(18, 52, 86)');
+    await vscode.workspace.getConfiguration('workbench').update('colorCustomizations', {'scmGraph.historyItemRefColor':dark ? '#fedcba' : '#654321'}, vscode.ConfigurationTarget.Global);
+    await sampleTheme(theme, dark ? 'rgb(254, 220, 186)' : 'rgb(101, 67, 33)');
   }
-  console.log('THEME_SMOKE_OK ' + JSON.stringify({themes:themeSamples.map(sample => ({theme:sample.theme,kind:sample.kind,stroke:sample.stroke,icon:sample.icon,dropdown:sample.dropdown,sameGraph:sample.sameGraph,inactiveLabels:sample.inactiveLabels})),liveColorCustomizations:${!customPalette},customPalette:${Boolean(customPalette)}}));
+  console.log('THEME_SMOKE_OK ' + JSON.stringify({themes:themeSamples.map(sample => ({theme:sample.theme,kind:sample.kind,palette:sample.palette,icon:sample.icon,dropdown:sample.dropdown,sameGraph:sample.sameGraph,inactiveLabels:sample.inactiveLabels})),liveColorCustomizations:${!customPalette},customPalette:${Boolean(customPalette)}}));
   console.log('DIALOG_SMOKE_OK '+JSON.stringify(dialogSamples));
   console.log('HOST_SMOKE_OK ' + JSON.stringify({vscode:vscode.version,node:process.versions.node,commits:result.commits.length,webviewRequestedHistory:true,renderedRows:ui.rows,graphSvg:ui.graphSvg,commitDetailsFile:ui.commitDetailsFile,copiedServiceWorkerCache:${Boolean(cacheSource)}}));
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
@@ -309,7 +320,7 @@ exports.run = async () => {
 		extensionDevelopmentPath: extensionRoot,
 		extensionTestsPath: testFile,
 		extensionTestsEnv: { ELECTRON_RUN_AS_NODE: undefined },
-		launchArgs: [repository, '--no-sandbox', '--disable-gpu', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--user-data-dir=' + profile, '--extensions-dir=' + path.join(directory, 'extensions')]
+		launchArgs: [...(process.env['VSCODE_TEST_LAUNCH_ARGS']?.split(' ') ?? []), repository, '--no-sandbox', '--disable-gpu', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--user-data-dir=' + profile, '--extensions-dir=' + path.join(directory, 'extensions')]
 	});
 } finally {
 	await rm(directory, { recursive: true, force: true });

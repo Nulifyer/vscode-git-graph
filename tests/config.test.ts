@@ -1686,6 +1686,9 @@ describe('Config', () => {
 
 	describe('graph', () => {
 		describe('colours', () => {
+			// Defaults that the Webview replaces with a palette derived from the theme
+			const themeColours = ['var(--vscode-charts-blue)', 'var(--vscode-charts-red)', 'var(--vscode-charts-green)', 'var(--vscode-charts-yellow)', 'var(--vscode-charts-purple)', 'var(--vscode-charts-orange)', 'color-mix(in oklch, var(--vscode-charts-blue), var(--vscode-charts-green))', 'color-mix(in oklch, var(--vscode-charts-red), var(--vscode-charts-purple))'];
+
 			it('Should return a filtered array of colours based on the configuration value', () => {
 				// Setup
 				vscode.mockExtensionSettingReturnValue('graph.colours', ['#ff0000', '#0000000', '#00ff0088', 'rgb(1,2,3)', 'rgb(1,2,x)']);
@@ -1699,6 +1702,7 @@ describe('Config', () => {
 				expect(value[0]).toBe('#ff0000');
 				expect(value[1]).toBe('#00ff0088');
 				expect(value[2]).toBe('rgb(1,2,3)');
+				expect(config.graph.themeColours).toBe(false);
 			});
 
 			it('Should return the default value when the configuration value is invalid (not an array)', () => {
@@ -1710,7 +1714,8 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))', 'var(--vscode-scmGraph-foreground1, var(--vscode-charts-yellow))', 'var(--vscode-scmGraph-foreground2, var(--vscode-charts-red))', 'var(--vscode-scmGraph-foreground3, var(--vscode-charts-orange))', 'var(--vscode-scmGraph-foreground4, var(--vscode-charts-blue))', 'var(--vscode-scmGraph-foreground5, var(--vscode-charts-purple))']);
+				expect(value).toStrictEqual(themeColours);
+				expect(config.graph.themeColours).toBe(true);
 			});
 
 			it('Should return the default value when the configuration value is invalid (an empty array)', () => {
@@ -1722,13 +1727,14 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))', 'var(--vscode-scmGraph-foreground1, var(--vscode-charts-yellow))', 'var(--vscode-scmGraph-foreground2, var(--vscode-charts-red))', 'var(--vscode-scmGraph-foreground3, var(--vscode-charts-orange))', 'var(--vscode-scmGraph-foreground4, var(--vscode-charts-blue))', 'var(--vscode-scmGraph-foreground5, var(--vscode-charts-purple))']);
+				expect(value).toStrictEqual(themeColours);
+				expect(config.graph.themeColours).toBe(true);
 			});
 
 			it('Should use theme colours when no configured colours are valid', () => {
 				vscode.mockExtensionSettingReturnValue('graph.colours', ['invalid', 42, 'var(--untrusted)']);
-				expect(config.graph.colours[0]).toBe('var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))');
-				expect(config.graph.colours).toHaveLength(6);
+				expect(config.graph.colours).toStrictEqual(themeColours);
+				expect(config.graph.themeColours).toBe(true);
 			});
 
 			it('Should return the default value when the configuration value is unknown', () => {
@@ -1737,7 +1743,8 @@ describe('Config', () => {
 
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.colours', 'graphColours');
-				expect(value).toStrictEqual(['var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green))', 'var(--vscode-scmGraph-foreground1, var(--vscode-charts-yellow))', 'var(--vscode-scmGraph-foreground2, var(--vscode-charts-red))', 'var(--vscode-scmGraph-foreground3, var(--vscode-charts-orange))', 'var(--vscode-scmGraph-foreground4, var(--vscode-charts-blue))', 'var(--vscode-scmGraph-foreground5, var(--vscode-charts-purple))']);
+				expect(value).toStrictEqual(themeColours);
+				expect(config.graph.themeColours).toBe(true);
 			});
 		});
 

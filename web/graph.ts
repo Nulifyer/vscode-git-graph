@@ -36,17 +36,25 @@ interface UnavailablePoint {
 type VertexOrNull = Vertex | null;
 
 
+/* Colours */
+
+/**
+ * Get the CSS colour for a graph colour index. The palette is published as CSS variables, so the graph and the reference
+ * labels share it, and both follow a change of theme without being redrawn.
+ * @param index The index of the colour in the palette.
+ */
+function getGraphColour(index: number) {
+	return 'var(--git-graphity-color' + index + ')';
+}
+
+
 /* Branch Class */
 
 class Branch {
-	private readonly colour: number;
+	private colour: number = 0;
 	private end: number = 0;
 	private lines: Line[] = [];
 	private numUncommitted: number = 0;
-
-	constructor(colour: number) {
-		this.colour = colour;
-	}
 
 	public addLine(p1: Point, p2: Point, isCommitted: boolean, lockedFirst: boolean) {
 		this.lines.push({ p1: p1, p2: p2, lockedFirst: lockedFirst });
@@ -64,6 +72,10 @@ class Branch {
 		return this.colour;
 	}
 
+	public setColour(colour: number) {
+		this.colour = colour;
+	}
+
 	public getEnd() {
 		return this.end;
 	}
@@ -76,7 +88,7 @@ class Branch {
 	/* Rendering */
 
 	public draw(svg: SVGElement, config: GG.GraphConfig, expandAt: number, first: number, last: number, highlightFrom: number | null = null) {
-		let colour = config.colours[this.colour % config.colours.length], i, x1, y1, x2, y2, lines: PlacedLine[] = [], curPath = '', d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
+		let colour = getGraphColour(this.colour), i, x1, y1, x2, y2, lines: PlacedLine[] = [], curPath = '', d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
 
 		// Convert branch lines into pixel coordinates, respecting expanded commit extensions
 		let low = 0, high = this.lines.length;
@@ -219,6 +231,10 @@ class Vertex {
 		return this.parents.length > 0;
 	}
 
+	public getNextParentIndex() {
+		return this.nextParent;
+	}
+
 	public getNextParent(): Vertex | null {
 		if (!this.marker && this.nextParent < this.parents.length) return this.parents[this.nextParent];
 		return null;
@@ -335,7 +351,7 @@ class Vertex {
 			return;
 		}
 
-		const colour = this.isCommitted ? config.colours[this.onBranch.getColour() % config.colours.length] : 'var(--vscode-descriptionForeground, var(--vscode-foreground))';
+		const colour = this.isCommitted ? getGraphColour(this.onBranch.getColour()) : 'var(--vscode-descriptionForeground, var(--vscode-foreground))';
 		const cx = (this.x * config.grid.x + config.grid.offsetX).toString();
 		const cy = (this.id * config.grid.y + config.grid.offsetY + (expandOffset ? config.grid.expandY : 0)).toString();
 
@@ -376,7 +392,8 @@ class Graph {
 	private readonly muteConfig: GG.MuteCommitsConfig;
 	private vertices: Vertex[] = [];
 	private branches: Branch[] = [];
-	private availableColours: number[] = [];
+	private laneColours: LaneColourRequest[] = []; // The colour request of each branch in this.branches
+	private palette: readonly string[] = [];
 	private maxWidth: number = -1;
 
 	private commits: ReadonlyArray<GG.GitCommit> = [];
@@ -396,7 +413,7 @@ class Graph {
 	private widthCache: number | null = null;
 	private pinnedLanes = new Map<number, number>();
 	private pinnedCount = 0;
-	private readonly markerBranch = new Branch(0); // Shared placeholder for marker vertices; never drawn or allocated a colour
+	private readonly markerBranch = new Branch(); // Shared placeholder for marker vertices; never drawn or allocated a colour
 	private tooltipId: number = -1;
 	private markerHover: { id: number; parents: number[]; links: SVGGElement | null } | null = null;
 	private tooltipElem: HTMLElement | null = null;
@@ -427,6 +444,30 @@ class Graph {
 
 		this.setDimensions(0, 0);
 		elem.appendChild(this.svg);
+		this.applyColours();
+	}
+
+
+	/* Colours */
+
+	/**
+	 * Publish the graph palette as CSS variables. The palette is derived from the theme unless the user has configured colours,
+	 * and a theme decides how many colours it has. Each colour is paired with a text colour that is readable on a label filled with it.
+	 * @returns TRUE => The colours have changed, so the commits must be loaded again to be assigned colours.
+	 */
+	public applyColours() {
+		const config = this.config, background = getVSCodeStyle('--vscode-editor-background'), foreground = getVSCodeStyle('--vscode-editor-foreground');
+		const colours = config.themeColours
+			? graphThemePalette(graphThemeCandidates((token) => getVSCodeStyle('--vscode-' + token)), background, config.colours.length)
+			: config.colours;
+		for (let i = 0; i < colours.length; i++) {
+			if (config.themeColours) document.body.style.setProperty('--git-graphity-color' + i, colours[i]);
+			document.body.style.setProperty('--git-graphity-on-color' + i, graphLabelTextColour(colours[i], background, foreground));
+		}
+		document.body.dataset.graphColours = colours.length.toString();
+		const changed = this.palette.join() !== colours.join();
+		this.palette = colours;
+		return changed;
 	}
 
 
@@ -442,7 +483,7 @@ class Graph {
 		this.markerHover = null;
 		this.vertices = [];
 		this.branches = [];
-		this.availableColours = Array(this.pinnedCount).fill(0);
+		this.laneColours = [];
 		this.widthCache = null;
 		if (commits.length === 0) return;
 
@@ -486,6 +527,10 @@ class Graph {
 				i++;
 			}
 		}
+
+		const colours = assignLaneColours(this.laneColours, this.palette);
+		for (i = 0; i < this.branches.length; i++) this.branches[i].setColour(colours[i]);
+		this.laneColours = [];
 	}
 
 	public render(expandedCommit: ExpandedCommit | null, first = 0, last = this.vertices.length, highlighted: ReadonlySet<string> = new Set()) {
@@ -550,7 +595,7 @@ class Graph {
 	public getVertexColours() {
 		let colours = [], i;
 		for (i = 0; i < this.vertices.length; i++) {
-			colours[i] = this.vertices[i].getColour() % this.config.colours.length;
+			colours[i] = this.vertices[i].getColour();
 		}
 		return colours;
 	}
@@ -815,7 +860,11 @@ class Graph {
 			}
 		} else {
 			// Branch is normal
-			let branch = new Branch(this.getAvailableColour(startAt));
+			// A lane that no branch points at is identified by the commit it starts from, which stays the same as more history is loaded
+			const unnamed = this.commits[startAt].hash + (vertex.isNotOnBranch() ? '' : '^' + vertex.getNextParentIndex());
+			let branch = new Branch(), rows = vertex.isNotOnBranch() ? [startAt] : []; // Rows of the commits that are on this branch
+			const forked = !vertex.isNotOnBranch(), columns = [lastPoint.x]; // The column the branch is in on each row
+			let joined = false;
 			vertex.addToBranch(branch, lastPoint.x);
 			vertex.registerUnavailablePoint(lastPoint.x, vertex, branch);
 			for (i = startAt + 1; parentVertex !== null && i < this.vertices.length; i++) { // A vertex without parents ends its branch at its own row
@@ -824,16 +873,19 @@ class Graph {
 				branch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), lastPoint.x < curPoint.x);
 				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, branch);
 				lastPoint = curPoint;
+				columns.push(curPoint.x);
 
 				if (parentVertex === curVertex) {
 					// The parent of <vertex> has been reached, progress <vertex> and <parentVertex> to continue building the branch
 					vertex.registerParentProcessed();
 					let parentVertexOnBranch = !parentVertex.isNotOnBranch();
+					if (!parentVertexOnBranch) rows.push(parentVertex.id);
 					parentVertex.addToBranch(branch, curPoint.x);
 					vertex = parentVertex;
 					parentVertex = vertex.getNextParent();
 					if (parentVertex === null || parentVertexOnBranch) {
 						// There are no more parent vertices, or the parent was already on a branch
+						joined = parentVertexOnBranch;
 						break;
 					}
 				}
@@ -844,25 +896,18 @@ class Graph {
 			}
 			branch.setEnd(i);
 			this.branches.push(branch);
-			this.availableColours[branch.getColour()] = i;
+			// Where the branch leaves or joins another branch, it is in its own column next to that row, not in the other branch's
+			if (columns.length > 1) {
+				if (forked) columns[0] = columns[1];
+				if (joined) columns[columns.length - 1] = columns[columns.length - 2];
+			}
+			this.laneColours.push({ ...laneColourKey(this.commits, rows, unnamed), start: startAt, end: i, columns: columns, fixed: this.pinnedLanes.get(startAt) });
 		}
 	}
 
 	private preferredPoint(vertex: Vertex): Point {
 		const lane = this.pinnedLanes.get(vertex.id);
 		return lane === undefined ? vertex.getNextPoint() : { x: lane, y: vertex.id };
-	}
-
-	private getAvailableColour(startAt: number) {
-		const pinned = this.pinnedLanes.get(startAt);
-		if (pinned !== undefined) return pinned;
-		for (let i = this.pinnedCount; i < this.availableColours.length; i++) {
-			if (startAt > this.availableColours[i]) {
-				return i;
-			}
-		}
-		this.availableColours.push(0);
-		return this.availableColours.length - 1;
 	}
 
 
@@ -976,7 +1021,7 @@ class Graph {
 				let html = head.remotes.reduce((prev, remote) => prev + '<span class="graphTooltipCombinedRef">' + escapeHtml(remote) + '</span>', '');
 				htmlRefs.push('<span class="graphTooltipRef">' + escapeHtml(head.name) + html + '</span>');
 			});
-			branchLabels.remotes.forEach((remote) => htmlRefs.push('<span class="graphTooltipRef">' + escapeHtml(remote.name) + '</span>'));
+			branchLabels.remotes.forEach((remote) => htmlRefs.push('<span class="graphTooltipRef remote">' + escapeHtml(remote.name) + '</span>'));
 			html += '<div class="graphTooltipSection">Branches: ' + getLimitedRefs(htmlRefs) + '</div>';
 		}
 		if (tags.length > 0) {
@@ -992,7 +1037,7 @@ class Graph {
 			html += '<div class="graphTooltipSection">' + (this.commits[id].parents.length > 1 ? 'Tagged merge commit' : 'Tagged commit') + ', not on any branch.' + (parents !== '' ? ' Parents: ' + parents : '') + '</div>';
 		}
 
-		const point = this.vertices[id].getPoint(), color = this.vertices[id].isMarker() ? 'var(--vscode-descriptionForeground, var(--vscode-foreground))' : 'var(--git-graphity-color' + (this.vertices[id].getColour() % this.config.colours.length) + ')';
+		const point = this.vertices[id].getPoint(), color = this.vertices[id].isMarker() ? 'var(--vscode-descriptionForeground, var(--vscode-foreground))' : getGraphColour(this.vertices[id].getColour());
 		const anchor = document.createElement('div'), pointer = document.createElement('div'), content = document.createElement('div'), shadow = document.createElement('div');
 		const pixel: Pixel = {
 			x: point.x * this.config.grid.x + this.config.grid.offsetX,
@@ -1000,6 +1045,7 @@ class Graph {
 		};
 
 		anchor.setAttribute('id', 'graphTooltip');
+		anchor.style.setProperty('--git-graphity-color', color);
 		anchor.style.opacity = '0';
 		pointer.setAttribute('id', 'graphTooltipPointer');
 		pointer.style.backgroundColor = color;

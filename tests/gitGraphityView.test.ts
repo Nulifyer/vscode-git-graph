@@ -3652,9 +3652,10 @@ describe('GitGraphityView', () => {
 			expect(mockedWebviewPanel.panel.webview.html).toContain('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src vscode-webview-resource: \'unsafe-inline\'; script-src \'nonce-1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d\'; img-src data:;">');
 			expect(mockedWebviewPanel.panel.webview.html).toContain('<link rel="stylesheet" type="text/css" href="vscode-webview-resource://file///path/to/extension/media/out.min.css">');
 			expect(mockedWebviewPanel.panel.webview.html).toContain('<title>Git Graphity</title>');
-			expect(mockedWebviewPanel.panel.webview.html).toContain('--git-graphity-color0:var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-green));');
-			expect(mockedWebviewPanel.panel.webview.html).toContain('--git-graphity-color5:var(--vscode-scmGraph-foreground5, var(--vscode-charts-purple));');
-			expect(mockedWebviewPanel.panel.webview.html).toContain('[data-color="5"]{--git-graphity-color:var(--git-graphity-color5);}');
+			expect(mockedWebviewPanel.panel.webview.html).toContain('--git-graphity-color0:var(--vscode-charts-blue);');
+			expect(mockedWebviewPanel.panel.webview.html).toContain('--git-graphity-color7:color-mix(in oklch, var(--vscode-charts-red), var(--vscode-charts-purple));');
+			expect(mockedWebviewPanel.panel.webview.html).toContain('[data-color="7"]{--git-graphity-color:var(--git-graphity-color7); --git-graphity-on-color:var(--git-graphity-on-color7, var(--vscode-editor-background));}');
+			expect(mockedWebviewPanel.panel.webview.html).not.toContain('data-theme-graph-colours');
 		});
 
 		it('Should get HTML when no Git executable is known', () => {

@@ -7,6 +7,12 @@ declare global {
 	const foldHistory: typeof import('../src/utils/historyViewport').foldHistory;
 	const pinnedHistoryLanes: typeof import('../src/utils/historyViewport').pinnedHistoryLanes;
 	const tagMarkerCommits: typeof import('../src/utils/historyViewport').tagMarkerCommits;
+	const graphThemeCandidates: typeof import('../src/utils/graphColours').graphThemeCandidates;
+	const graphThemePalette: typeof import('../src/utils/graphColours').graphThemePalette;
+	const graphLabelTextColour: typeof import('../src/utils/graphColours').graphLabelTextColour;
+	const laneColourKey: typeof import('../src/utils/graphColours').laneColourKey;
+	const assignLaneColours: typeof import('../src/utils/graphColours').assignLaneColours;
+	type LaneColourRequest = import('../src/utils/graphColours').LaneColourRequest;
 
 	/* Visual Studio Code API Types */
 

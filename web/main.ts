@@ -2160,6 +2160,8 @@ class GitGraphityView {
 		setSelectionBackgroundColorExists();
 
 		(new MutationObserver(() => {
+			if (this.graph.applyColours()) this.rebuildPresentation(); // The theme has different lane colours
+
 			let ff = getVSCodeStyle(CSS_PROP_FONT_FAMILY),
 				eff = getVSCodeStyle(CSS_PROP_EDITOR_FONT_FAMILY),
 				fmc = getVSCodeStyle(CSS_PROP_FIND_MATCH_HIGHLIGHT_BACKGROUND),

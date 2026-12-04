@@ -722,7 +722,7 @@
 						"pattern": "^\\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgb[a]?\\s*\\(\\d{1,3},\\s*\\d{1,3},\\s*\\d{1,3}\\))\\s*$"
 					},
 					"default": [],
-					"markdownDescription": "Graph colours. Leave empty to follow the active VS Code Source Control Graph theme. A non-empty palette overrides theme colours."
+					"markdownDescription": "Graph colours. Leave empty to follow the active VS Code theme: up to eight colours are taken from the theme's Source Control Graph, chart and terminal colours, and adjusted to stay visible on the editor background. A non-empty palette overrides theme colours. The default branch uses the first colour, which for a theme is its current branch colour. Any other branch keeps its colour as commits are added, filtered or loaded; branches drawn side by side are given different colours while enough remain."
 				},
 				"git-graphity.graph.style": {
 					"type": "string",
