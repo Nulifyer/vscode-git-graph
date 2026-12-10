@@ -11,7 +11,7 @@ out/**/*.d.ts
 out/**/*.js.map
 out/*.d.ts
 out/*.js.map
-resources/screenshot.png
+resources/readme/
 src/
 tests/
 web/

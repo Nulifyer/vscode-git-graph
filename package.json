@@ -1526,7 +1526,8 @@
 		"test-and-report-coverage": "jest --runInBand --coverage",
 		"check": "bun run compile && bun run test",
 		"test-extension-host": "bun run compile && bun scripts/test-extension-host.ts",
-		"test-history-workflows": "bun run compile && bun scripts/test-history-workflows.ts"
+		"test-history-workflows": "bun run compile && bun scripts/test-history-workflows.ts",
+		"capture-readme-media": "bun run compile && bun scripts/capture-readme-media.ts"
 	},
 	"dependencies": {
 		"fzf": "0.5.2",
