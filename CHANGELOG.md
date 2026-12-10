@@ -1,5 +1,18 @@
 # Change Log
 
+## 1.36.0 - 2026-12-10
+
+- Replace the Find and Search history buttons with one search box in the top bar (Ctrl/Cmd+F). Type to find commits among those loaded, search all history, or filter the graph to a file or folder.
+- Filter the graph to a file, a folder or a pattern such as `*.css`. A row under the top bar shows the filter, its commit count, a Follow renames switch for single files and a button to clear it. Paths that recent history deleted or renamed are suggested too. A filtered graph leaves out stashes.
+- Open the graph filtered to a file or folder with **Show in Git Graphity** in the Explorer and editor tab context menus, or from the Command Palette for the active file. **File history…** in the overflow menu and **View File History across Renames** in the commit details now set this filter.
+- Move **Show Remote Branches** into the branch dropdown as a switch, and show the repository and branch dropdowns with icons instead of labels. The top bar stays in view while scrolling.
+- The Terminal button opens your default terminal profile in the repository, as **Terminal: Create New Terminal** does. Terminals that run a Git command no longer add the current folder to `PATH`.
+- Show branch names in full in the branch dropdown when they fit. A fixed allowance for the scrollbar shortened them in some themes.
+- Reach the Fetch, Refresh, Terminal and Settings buttons with Tab.
+- Load long histories faster in repositories with many branches side by side. Coloring the graph's lanes took most of the time: loading 10,000 commits of git/git now pauses the view for under half a second instead of two and a half seconds.
+- Show **Highlight selected ancestry** in the overflow menu only while a commit's details are open. **Operation status** now says when no merge, rebase, cherry-pick or revert is in progress.
+- Show a demo GIF and a screenshot of each main feature in the README.
+
 ## 1.35.1 - 2026-12-10
 
 - Publish the 1.35.0 changes. Version 1.35.0 did not reach the Marketplace because a release check still expected the earlier commit comparison.
