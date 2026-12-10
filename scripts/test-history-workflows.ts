@@ -18,8 +18,8 @@ async function git(args: string[], stdin?: string) {
 
 const probe = `
 (() => {
-  const acquire = window.acquireVsCodeApi; let api, stateWrites=0;
-  window.acquireVsCodeApi = () => { const original=acquire(); api={...original,setState:state=>{ stateWrites++; return original.setState(state); }}; api.postMessage({command:'__workflowProgress',stage:'webview acquired API'}); return api; };
+  const acquire = window.acquireVsCodeApi; let api, stateWrites=0; const compares=[];
+  window.acquireVsCodeApi = () => { const original=acquire(); api={...original,setState:state=>{ stateWrites++; return original.setState(state); },postMessage:message=>{ if(message.command==='openCompare') { compares.push(message); return; } return original.postMessage(message); }}; api.postMessage({command:'__workflowProgress',stage:'webview acquired API'}); return api; };
   const sleep = () => new Promise(resolve => setTimeout(resolve, 40));
   const wait = async (check, name) => { api?.postMessage({command:'__workflowProgress',stage:name}); const deadline = Date.now()+30000; while(Date.now()<deadline) { const result=check(); if(result) return result; await sleep(); } throw new Error('Timed out: '+name); };
   const require = (test, name) => { if (!test) throw new Error(name); };
@@ -76,13 +76,11 @@ const probe = `
     view.scrollTo({top:0,behavior:'instant'}); await frames();
     require(document.getElementById('cdv')?.textContent.includes('original.txt'),'Details survive scrolling offscreen');
     const first=await wait(()=> { view.scrollTo({top:0,behavior:'instant'}); return rows().find(row=>row.dataset.id==='0'); },'first comparison commit'); first.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));
-    await wait(()=>document.getElementById('cdvSummary')?.textContent.includes('Displaying all changes'),'distant comparison');
-    document.getElementById('cdvCodeReview').click(); await wait(()=>document.getElementById('cdvCodeReview')?.classList.contains('active'),'comparison code review');
-    view.scrollTo({top:view.scrollHeight*.45,behavior:'instant'}); await frames();
-    require(rows().filter(row=>row.classList.contains('commitDetailsOpen')).length===2,'Both comparison anchors remain rendered');
-    require(document.getElementById('cdvSummary')?.textContent.includes('Displaying all changes'),'Comparison survives virtual scroll');
-    require(document.getElementById('cdvCodeReview')?.classList.contains('active'),'Code review survives virtual scroll');
-    document.getElementById('cdvCodeReview').click();
+    // Ctrl+click on a second commit opens the Compare view, the older commit on the left. The probe keeps the request, so no Compare panel covers this view.
+    const compare=await wait(()=>compares[0],'distant comparison');
+    require(/^[0-9a-f]{40}$/.test(compare.left) && /^[0-9a-f]{40}$/.test(compare.right) && compare.left!==compare.right,'Comparison names two commits');
+    require(document.getElementById('cdv')?.textContent.includes(compare.left),'The older, expanded commit is on the left');
+    require(compare.pick===null,'Comparison opens without a picker');
     document.getElementById('cdvClose').click();
     click('Layout');
     for(const branch of ['main','feature']) { const picker=document.querySelector('[name=branch]'); picker.value=branch; picker.dispatchEvent(new Event('change')); }
