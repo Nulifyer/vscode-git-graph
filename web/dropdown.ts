@@ -25,6 +25,8 @@ class Dropdown {
 	private readonly optionsElem: HTMLDivElement;
 	private readonly noResultsElem: HTMLDivElement;
 	private readonly filterInput: HTMLInputElement;
+	private toggleElem: HTMLElement | null = null;
+	private toggleInput: HTMLInputElement | null = null;
 
 	/**
 	 * Constructs a Dropdown instance.
@@ -119,6 +121,29 @@ class Dropdown {
 		if (this.dropdownVisible && options.length <= 1) this.close();
 		this.render();
 		this.clearDoubleClickTimeout();
+	}
+
+	/**
+	 * Add a switch at the bottom of the dropdown's menu, for a setting that changes which options are listed.
+	 * @param label The switch's label.
+	 * @param checked Is the switch on.
+	 * @param onChange A callback invoked when the user turns the switch on or off.
+	 */
+	public setToggle(label: string, checked: boolean, onChange: (checked: boolean) => void) {
+		this.toggleElem = this.menuElem.appendChild(document.createElement('label'));
+		this.toggleElem.className = 'dropdownToggle';
+		this.toggleElem.innerHTML = '<input type="checkbox" class="dropdownToggleInput" role="switch"><span class="dropdownToggleSwitch" aria-hidden="true"></span><span class="dropdownToggleLabel">' + escapeHtml(label) + '</span>';
+		this.toggleInput = this.toggleElem.querySelector('input')!;
+		this.toggleInput.checked = checked;
+		this.toggleInput.addEventListener('change', () => onChange(this.toggleInput!.checked));
+	}
+
+	/**
+	 * Set whether the dropdown's switch is on, without invoking its callback.
+	 * @param checked Is the switch on.
+	 */
+	public setToggleChecked(checked: boolean) {
+		if (this.toggleInput !== null) this.toggleInput.checked = checked;
 	}
 
 	/**
@@ -241,11 +266,14 @@ class Dropdown {
 		this.filterInput.style.display = 'none';
 		this.noResultsElem.style.display = 'none';
 		this.menuElem.style.cssText = 'opacity:0; display:block;';
+		// The switch's label shouldn't widen the dropdown in the top bar
+		if (this.toggleElem !== null) this.toggleElem.style.display = 'none';
 		// Width must be at least 138px for the filter element.
 		// Don't need to add 12px if showing (info icons or multi checkboxes) and the scrollbar isn't needed. The scrollbar isn't needed if: menuElem height + filter input (25px) < 297px
 		const menuElemRect = this.menuElem.getBoundingClientRect();
 		this.currentValueElem.style.width = Math.max(Math.ceil(menuElemRect.width) + ((this.showInfo || this.multipleAllowed) && menuElemRect.height < 272 ? 0 : 12), 138) + 'px';
-		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:297px;'; // Max height for the dropdown is [filter (31px) + 9.5 * dropdown item (28px) = 297px]
+		if (this.toggleElem !== null) this.toggleElem.style.display = '';
+		this.menuElem.style.cssText = 'right:0; overflow-y:auto; max-height:' + (this.toggleElem !== null ? 333 : 297) + 'px;'; // Max height for the dropdown is [filter (31px) + 9.5 * dropdown item (28px) = 297px], plus the switch (36px)
 		if (this.dropdownVisible) {
 			this.filter();
 			this.fitOptionNames();

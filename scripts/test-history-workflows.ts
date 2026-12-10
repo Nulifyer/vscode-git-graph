@@ -41,7 +41,8 @@ const probe = `
   async function run() {
     await wait(()=>total()===300,'initial page');
     require(!document.querySelector('.modernToolbar'),'No extra row of text buttons');
-    require(document.querySelector('.workflowToolbar').children.length===7,'Actions use one compact toolbar');
+    require(document.querySelector('.workflowToolbar').children.length===6,'Actions use one compact toolbar');
+    require(!document.getElementById('findBtn') && !document.getElementById('historySearchBtn'),'The omnibox replaces the Find and Search history buttons');
     document.getElementById('loadMoreCommitsBtn').click();
     await wait(()=>total()===1005,'complete fixture');
     const view=document.getElementById('view');
@@ -63,7 +64,7 @@ const probe = `
     require(document.querySelector('[role=menu] [role=menuitem]')===document.activeElement,'Keyboard context menu focuses its first action');
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     require(!document.querySelector('[role=menu]'),'Keyboard Escape closes context menu');
-    document.getElementById('findBtn').click(); const find=document.getElementById('findInput'); find.value='infullhis'; find.dispatchEvent(new KeyboardEvent('keyup',{key:'s',bubbles:true}));
+    const find=document.getElementById('findInput'); find.focus(); find.value='infullhis'; find.dispatchEvent(new Event('input',{bubbles:true}));
     await wait(()=>document.getElementById('findPosition').textContent==='1 of 1','fuzzy Find');
     require(document.querySelector('.findCurrentCommit').dataset.id==='1004','Fuzzy Find reaches a distant commit');
     require(document.querySelector('.findMatch'),'Fuzzy character highlights render');
@@ -106,8 +107,16 @@ const probe = `
     await wait(()=>document.querySelector('.historyResult')?.textContent.includes('Initial full history fixture'),'repository fuzzy result');
     require(document.querySelector('.historyResult .fuzzyMatch'),'Repository fuzzy results highlight matches');
     click('Close');
-    click('File history'); input('file','renamed.txt'); submit();
-    await wait(()=>document.querySelector('.historyResults')?.textContent.includes('Initial full history fixture'),'rename-aware history'); click('Close');
+    click('File history'); require(document.activeElement===find,'File history focuses the omnibox');
+    find.value='renamed.txt'; find.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>document.querySelector('.omniboxOption.active')?.textContent.includes('renamed.txt'),'path suggestion');
+    find.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    await wait(()=>document.querySelector('#pathFilterBar:not([hidden]) .pathFilterBase')?.textContent==='renamed.txt' && /commit/.test(document.querySelector('.pathFilterCount').textContent),'graph filtered to a file');
+    require(find.value==='' && find.placeholder==='Find in renamed.txt history','Find is scoped to the filtered file');
+    document.querySelector('.pathFilterFollowInput').click();
+    await wait(()=>rows().some(row=>row.textContent.includes('Initial full history fixture')),'rename-aware graph filter');
+    document.querySelector('.pathFilterClear').click();
+    await wait(()=>document.getElementById('pathFilterBar').hidden && total()>2,'graph filter cleared');
     click('Worktrees'); await wait(()=>document.querySelector('.worktreeRow'),'worktree list'); input('path',${JSON.stringify(worktree)}); input('reference','spare'); submit();
     await wait(()=>document.querySelector('.workflowStatus')?.textContent==='2 worktrees','worktree creation');
     click('Remove'); await wait(()=>button('Confirm'),'remove confirmation'); click('Confirm');
@@ -189,5 +198,5 @@ exports.run=async()=> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 };
 `);
-	await runTests({ version: manifest.engines.vscode.slice(1), vscodeExecutablePath: process.env['VSCODE_EXECUTABLE_PATH'], extensionDevelopmentPath: extensionRoot, extensionTestsPath: test, extensionTestsEnv: { ELECTRON_RUN_AS_NODE: undefined }, launchArgs: [repo, '--no-sandbox', '--disable-gpu', '--disable-workspace-trust', '--disable-telemetry', '--user-data-dir=' + profile, '--extensions-dir=' + path.join(directory, 'extensions')] });
+	await runTests({ version: manifest.engines.vscode.slice(1), vscodeExecutablePath: process.env['VSCODE_EXECUTABLE_PATH'], extensionDevelopmentPath: extensionRoot, extensionTestsPath: test, extensionTestsEnv: { ELECTRON_RUN_AS_NODE: undefined }, launchArgs: [...(process.env['VSCODE_TEST_LAUNCH_ARGS']?.split(' ') ?? []), repo, '--no-sandbox', '--disable-gpu', '--disable-workspace-trust', '--disable-telemetry', '--user-data-dir=' + profile, '--extensions-dir=' + path.join(directory, 'extensions')] });
 } finally { await rm(directory, { recursive: true, force: true }); }

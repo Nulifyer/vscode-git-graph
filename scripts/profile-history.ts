@@ -78,8 +78,8 @@ const probe = `
     if (event.data.command === '__historyScrollSample') {
       let findReadyMs=null;
       if(event.data.findQuery) {
-        const start=performance.now(); document.getElementById('findBtn').click();
-        const input=document.getElementById('findInput'); input.value=event.data.findQuery; input.dispatchEvent(new KeyboardEvent('keyup',{key:'x',bubbles:true}));
+        const start=performance.now();
+        const input=document.getElementById('findInput'); input.focus(); input.value=event.data.findQuery; input.dispatchEvent(new Event('input',{bubbles:true}));
         while(!document.getElementById('findPosition').textContent.includes(' of ')) {
           if(performance.now()-start>20000) throw new Error('Find query did not produce results');
           await new Promise(resolve=>setTimeout(resolve,50));

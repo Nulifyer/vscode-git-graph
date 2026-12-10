@@ -55,6 +55,11 @@
 			},
 			{
 				"category": "Git Graphity",
+				"command": "git-graphity.showInGitGraphity",
+				"title": "Show in Git Graphity"
+			},
+			{
+				"category": "Git Graphity",
 				"command": "git-graphity.clearAvatarCache",
 				"title": "Clear Avatar Cache"
 			},
@@ -1465,6 +1470,10 @@
 				{
 					"command": "git-graphity.openFile",
 					"when": "isInDiffEditor && resourceScheme == git-graphity && git-graphity:codiconsSupported"
+				},
+				{
+					"command": "git-graphity.showInGitGraphity",
+					"when": "resourceScheme == file"
 				}
 			],
 			"editor/title": [
@@ -1484,6 +1493,20 @@
 					"when": "scmProvider == git && config.git-graphity.sourceCodeProviderIntegrationLocation == 'More Actions'",
 					"command": "git-graphity.view",
 					"group": "inline"
+				}
+			],
+			"explorer/context": [
+				{
+					"command": "git-graphity.showInGitGraphity",
+					"group": "7_git-graphity",
+					"when": "resourceScheme == file"
+				}
+			],
+			"editor/title/context": [
+				{
+					"command": "git-graphity.showInGitGraphity",
+					"group": "7_git-graphity",
+					"when": "resourceScheme == file"
 				}
 			]
 		}

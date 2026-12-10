@@ -439,9 +439,18 @@ export class GitGraphityView extends Disposable {
 					command: 'loadCommits',
 					refreshId: msg.refreshId,
 					onlyFollowFirstParent: msg.onlyFollowFirstParent,
-					...await this.dataSource.getCommits(msg.repo, msg.branches, msg.maxCommits, msg.showTags, msg.showRemoteBranches, msg.includeCommitsMentionedByReflogs, msg.onlyFollowFirstParent, msg.commitOrdering, msg.remotes, msg.hideRemotes, msg.stashes)
+					...await this.dataSource.getCommits(msg.repo, msg.branches, msg.maxCommits, msg.showTags, msg.showRemoteBranches, msg.includeCommitsMentionedByReflogs, msg.onlyFollowFirstParent, msg.commitOrdering, msg.remotes, msg.hideRemotes, msg.stashes, msg.pathFilter)
 				});
 				break;
+			case 'loadRepoPaths': {
+				// The tracked files are listed at once, so suggestions don't wait for the slower search of history
+				const tracked = await this.dataSource.getTrackedFiles(msg.repo);
+				this.sendMessage({ command: 'loadRepoPaths', repo: msg.repo, files: tracked.files, historyOnly: null, error: tracked.error });
+				if (tracked.error === null) {
+					this.sendMessage({ command: 'loadRepoPaths', repo: msg.repo, files: null, historyOnly: await this.dataSource.getHistoryOnlyPaths(msg.repo, tracked.files), error: null });
+				}
+				break;
+			}
 			case 'loadConfig':
 				this.sendMessage({
 					command: 'loadConfig',
@@ -747,15 +756,17 @@ export class GitGraphityView extends Disposable {
 		} else if (numRepos > 0) {
 			body = `<body>
 			<div id="view" tabindex="-1">
+				<div id="topBar">
 				<div id="controls">
-					<span id="repoControl"><span class="unselectable">Repo: </span><div id="repoDropdown" class="dropdown"></div></span>
-					<span id="branchControl"><span class="unselectable">Branches: </span><div id="branchDropdown" class="dropdown"></div></span>
-					<label id="showRemoteBranchesControl"><input type="checkbox" id="showRemoteBranchesCheckbox" tabindex="-1"><span class="customCheckbox"></span>Show Remote Branches</label>
-					<div id="findBtn" title="Find"></div>
-					<div id="terminalBtn" title="Open a Terminal for this Repository"></div>
-					<div id="settingsBtn" title="Repository Settings"></div>
-					<div id="fetchBtn"></div>
-					<div id="refreshBtn"></div>
+					<span id="repoControl" title="Repository"><span class="controlIcon" aria-hidden="true"></span><div id="repoDropdown" class="dropdown"></div></span>
+					<span id="branchControl" title="Branches"><span class="controlIcon" aria-hidden="true"></span><div id="branchDropdown" class="dropdown"></div></span>
+					<div id="omnibox" class="omnibox"></div>
+					<button type="button" id="terminalBtn" title="Open a Terminal in this Repository" aria-label="Open a Terminal in this Repository"></button>
+					<button type="button" id="settingsBtn" title="Repository Settings" aria-label="Repository Settings"></button>
+					<button type="button" id="fetchBtn"></button>
+					<button type="button" id="refreshBtn"></button>
+				</div>
+				<div id="pathFilterBar" class="pathFilterBar" role="region" aria-label="Graph filter" hidden></div>
 				</div>
 				<div id="content">
 					<div id="commitGraph"></div>

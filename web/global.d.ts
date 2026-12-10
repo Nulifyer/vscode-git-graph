@@ -3,6 +3,12 @@ import * as GG from '../src/types';
 declare global {
 	const HistorySearch: typeof import('../src/utils/historySearch').HistorySearch;
 	const searchText: typeof import('../src/utils/historySearch').searchText;
+	const buildPathIndex: typeof import('../src/utils/pathSuggestions').buildPathIndex;
+	const suggestPaths: typeof import('../src/utils/pathSuggestions').suggestPaths;
+	const prefersPath: typeof import('../src/utils/pathSuggestions').prefersPath;
+	const isPathPattern: typeof import('../src/utils/pathSuggestions').isPathPattern;
+	const splitPath: typeof import('../src/utils/pathSuggestions').splitPath;
+	type PathIndex = import('../src/utils/pathSuggestions').PathIndex;
 	const historyViewport: typeof import('../src/utils/historyViewport').historyViewport;
 	const foldHistory: typeof import('../src/utils/historyViewport').foldHistory;
 	const pinnedHistoryLanes: typeof import('../src/utils/historyViewport').pinnedHistoryLanes;
@@ -76,6 +82,7 @@ declare global {
 		readonly onlyFollowFirstParent: boolean;
 		readonly expandedCommit: ExpandedCommit | null;
 		readonly scrollTop: number;
+		readonly pathFilter?: GG.GitPathFilter | null;
 		readonly findWidget: FindWidgetState;
 		readonly settingsWidget: SettingsWidgetState;
 	}

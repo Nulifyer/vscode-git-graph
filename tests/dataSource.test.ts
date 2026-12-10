@@ -498,6 +498,165 @@ describe('DataSource', () => {
 		});
 	});
 
+	describe('getCommits with a path filter', () => {
+		const SEP = 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb';
+		const LOG_FORMAT = '--format=%H' + SEP + '%P' + SEP + '%an' + SEP + '%ae' + SEP + '%at' + SEP + '%s';
+		const logLine = (hash: string, parents: string, date: number, message: string) => [hash, parents, 'Test Name', 'test@mhutchie.com', date, message].join(SEP) + '\n';
+		const HASH_A = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', HASH_B = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c', HASH_C = '3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d';
+		const commit = (hash: string, parents: string[], date: number, message: string, heads: string[] = []) => ({ hash, parents, author: 'Test Name', email: 'test@mhutchie.com', date, message, heads, tags: [], remotes: [], stash: null });
+
+		it('Should return the commits that change a file, with parents rewritten to the commits that change it', async () => {
+			// Setup
+			mockGitSuccessOnce(logLine(HASH_A, HASH_C, 1587559258, 'Change the file') + logLine(HASH_C, '', 1587559256, 'Add the file'));
+			mockGitSuccessOnce(HASH_A + ' HEAD\n' + HASH_A + ' refs/heads/master\n');
+			mockGitSuccessOnce(' M src/file.ts\n');
+			mockGitSuccessOnce(HASH_A + '\n');
+			vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', true);
+			vscode.mockExtensionSettingReturnValue('repository.showUntrackedFiles', true);
+			date.setCurrentTime(1587559259);
+
+			// Run
+			const result = await dataSource.getCommits('/path/to/repo', null, 300, false, false, false, false, CommitOrdering.Date, [], [], [{ hash: HASH_B, baseHash: HASH_A, untrackedFilesHash: null, selector: 'refs/stash@{0}', author: 'Test Name', email: 'test@mhutchie.com', date: 1587559257, message: 'WIP' }], { path: 'src/file.ts', kind: 'file', follow: false });
+
+			// Assert
+			expect(result).toStrictEqual({
+				commits: [
+					{ hash: '*', parents: [HASH_A], author: '*', email: '', date: 1587559259, message: 'Uncommitted Changes (1)', heads: [], tags: [], remotes: [], stash: null },
+					commit(HASH_A, [HASH_C], 1587559258, 'Change the file', ['master']),
+					commit(HASH_C, [], 1587559256, 'Add the file')
+				],
+				head: HASH_A,
+				tags: [],
+				moreCommitsAvailable: false,
+				error: null
+			});
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--max-count=301', LOG_FORMAT, '--date-order', '--parents', '--branches', 'HEAD', '--', ':(top,literal)src/file.ts'], expect.objectContaining({ cwd: '/path/to/repo' }));
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['status', '--untracked-files=all', '--porcelain', '--', ':(top,literal)src/file.ts'], expect.objectContaining({ cwd: '/path/to/repo' }));
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--max-count=1', '--format=%H', 'HEAD', '--', ':(top,literal)src/file.ts'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should follow a file across renames, drawing its history as one line', async () => {
+			// Setup
+			mockGitSuccessOnce(logLine(HASH_A, HASH_B, 1587559258, 'Change the file') + logLine(HASH_C, '', 1587559256, 'Add the file before its rename'));
+			mockGitSuccessOnce(HASH_A + ' HEAD\n' + HASH_A + ' refs/heads/master\n');
+			vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', false);
+
+			// Run
+			const result = await dataSource.getCommits('/path/to/repo', ['master'], 300, false, false, false, false, CommitOrdering.Date, [], [], [], { path: 'src/file.ts', kind: 'file', follow: true });
+
+			// Assert
+			expect(result.commits).toStrictEqual([
+				commit(HASH_A, [HASH_C], 1587559258, 'Change the file', ['master']),
+				commit(HASH_C, [], 1587559256, 'Add the file before its rename')
+			]);
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--max-count=301', LOG_FORMAT, '--date-order', '--follow', 'master', '--', ':(top,literal)src/file.ts'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should filter to a pattern without following renames', async () => {
+			// Setup
+			mockGitSuccessOnce(logLine(HASH_A, '', 1587559258, 'Style the view'));
+			mockGitSuccessOnce(HASH_A + ' HEAD\n' + HASH_A + ' refs/heads/master\n');
+			vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', false);
+
+			// Run
+			await dataSource.getCommits('/path/to/repo', ['master'], 300, false, false, false, false, CommitOrdering.Date, [], [], [], { path: '*.css', kind: 'pattern', follow: true });
+
+			// Assert
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['-c', 'log.showSignature=false', 'log', '--max-count=301', LOG_FORMAT, '--date-order', '--parents', 'master', '--', ':(top)*.css'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should not show uncommitted changes when HEAD\'s latest change to the path isn\'t loaded', async () => {
+			// Setup
+			mockGitSuccessOnce(logLine(HASH_C, '', 1587559256, 'Add the file'));
+			mockGitSuccessOnce(HASH_A + ' HEAD\n' + HASH_A + ' refs/heads/master\n');
+			mockGitSuccessOnce(' M src/file.ts\n');
+			mockGitSuccessOnce(HASH_A + '\n');
+			vscode.mockExtensionSettingReturnValue('repository.showUncommittedChanges', true);
+			vscode.mockExtensionSettingReturnValue('repository.showUntrackedFiles', false);
+
+			// Run
+			const result = await dataSource.getCommits('/path/to/repo', ['other'], 300, false, false, false, false, CommitOrdering.Date, [], [], [], { path: 'src/file.ts', kind: 'file', follow: false });
+
+			// Assert
+			expect(result.commits.map((commit) => commit.hash)).toStrictEqual([HASH_C]);
+		});
+	});
+
+	describe('getTrackedFiles', () => {
+		it('Should return the tracked files', async () => {
+			// Setup
+			mockGitSuccessOnce('README.md\0src/file.ts\0');
+
+			// Run
+			const result = await dataSource.getTrackedFiles('/path/to/repo');
+
+			// Assert
+			expect(result).toStrictEqual({ files: ['README.md', 'src/file.ts'], error: null });
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['ls-files', '-z'], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should return an error message when the files can\'t be listed', async () => {
+			// Setup
+			mockGitThrowingErrorOnce();
+
+			// Run
+			const result = await dataSource.getTrackedFiles('/path/to/repo');
+
+			// Assert
+			expect(result).toStrictEqual({ files: [], error: 'error message' });
+		});
+	});
+
+	describe('getHistoryOnlyPaths', () => {
+		const historyArgs = ['-c', 'log.showSignature=false', 'log', '--all', '--max-count=5000', '--diff-filter=DR', '-M', '--name-status', '-z', '--format='];
+
+		it('Should return the paths only in history', async () => {
+			// Setup
+			mockGitSuccessOnce('1a2b3c\n');
+			mockGitSuccessOnce('D\0old/deleted.ts\0R087\0src/before.ts\0src/file.ts\0\nD\0old/deleted.ts\0R100\0README.txt\0README.md\0');
+
+			// Run
+			const result = await dataSource.getHistoryOnlyPaths('/path/to/repo', ['README.md', 'src/file.ts']);
+
+			// Assert
+			expect(result).toStrictEqual(['old/deleted.ts', 'src/before.ts', 'README.txt']);
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['show-ref', '--head', '-s'], expect.objectContaining({ cwd: '/path/to/repo' }));
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', historyArgs, expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should search history again only once a reference has moved', async () => {
+			// Setup
+			mockGitSuccessOnce('1a2b3c\n');
+			mockGitSuccessOnce('D\0old/deleted.ts\0');
+			mockGitSuccessOnce('1a2b3c\n');
+			mockGitSuccessOnce('2b3c4d\n');
+			mockGitSuccessOnce('D\0old/other.ts\0');
+
+			// Run
+			const first = await dataSource.getHistoryOnlyPaths('/path/to/repo', []);
+			const second = await dataSource.getHistoryOnlyPaths('/path/to/repo', ['old/deleted.ts']);
+			const third = await dataSource.getHistoryOnlyPaths('/path/to/repo', []);
+
+			// Assert
+			expect(first).toStrictEqual(['old/deleted.ts']);
+			expect(second).toStrictEqual([]);
+			expect(third).toStrictEqual(['old/other.ts']);
+			expect(spyOnSpawn.mock.calls.filter((call) => call[1][2] === 'log')).toHaveLength(2);
+		});
+
+		it('Should return no paths when history can\'t be read', async () => {
+			// Setup
+			mockGitSuccessOnce('1a2b3c\n');
+			mockGitThrowingErrorOnce();
+
+			// Run
+			const result = await dataSource.getHistoryOnlyPaths('/path/to/repo', []);
+
+			// Assert
+			expect(result).toStrictEqual([]);
+		});
+	});
+
 	describe('getCommits', () => {
 		it('Should return the commits (show all branches)', async () => {
 			// Setup

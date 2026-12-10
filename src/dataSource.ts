@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { AskpassEnvironment, AskpassManager } from './askpass/askpassManager';
 import { getConfig } from './config';
 import { Logger } from './logger';
-import { CommitOrdering, DateType, DeepWriteable, ErrorInfo, ErrorInfoExtensionPrefix, GitCommit, GitCommitDetails, GitCommitStash, GitConfigLocation, GitFileChange, GitFileStatus, GitPushBranchMode, GitRepoConfig, GitRepoConfigBranches, GitResetMode, GitSignature, GitSignatureStatus, GitStash, GitTagDetails, MergeActionOn, RebaseActionOn, SquashMessageFormat, TagType, Writeable } from './types';
+import { CommitOrdering, DateType, DeepWriteable, ErrorInfo, ErrorInfoExtensionPrefix, GitCommit, GitCommitDetails, GitCommitStash, GitConfigLocation, GitFileChange, GitFileStatus, GitPathFilter, GitPushBranchMode, GitRepoConfig, GitRepoConfigBranches, GitResetMode, GitSignature, GitSignatureStatus, GitStash, GitTagDetails, MergeActionOn, RebaseActionOn, SquashMessageFormat, TagType, Writeable } from './types';
 import { GitExecutable, GitVersionRequirement, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, abbrevCommit, constructIncompatibleGitVersionMessage, doesVersionMeetRequirement, getPathFromStr, getPathFromUri, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, showErrorMessage } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
@@ -16,6 +16,7 @@ const EOL_REGEX = /\r\n|\r|\n/g;
 const INVALID_BRANCH_REGEXP = /^\(.* .*\)$/;
 const REMOTE_HEAD_BRANCH_REGEXP = /^remotes\/.*\/HEAD$/;
 const GIT_LOG_SEPARATOR = 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb';
+const REPO_PATHS_HISTORY_COMMITS = 5000;
 
 export const enum GitConfigKey {
 	DiffGuiTool = 'diff.guitool',
@@ -40,6 +41,8 @@ const GPG_STATUS_CODE_PARSING_DETAILS: Readonly<{ [statusCode: string]: GpgStatu
 export class DataSource extends Disposable {
 	private readonly logger: Logger;
 	private readonly askpassEnv: AskpassEnvironment;
+	/** The paths only in history for each repository, kept while its references stay where they were. */
+	private readonly historyPathsCache = new Map<string, { key: string, paths: Promise<string[]> }>();
 	private gitExecutable!: GitExecutable | null;
 	private gitExecutableSupportsGpgInfo!: boolean;
 	private gitFormatCommitDetails!: string;
@@ -159,12 +162,15 @@ export class DataSource extends Disposable {
 	 * @param remotes An array of known remotes.
 	 * @param hideRemotes An array of hidden remotes.
 	 * @param stashes An array of all stashes in the repository.
+	 * @param pathFilter Only return the commits that change this path, or NULL for every commit.
 	 * @returns The commits in the repository.
 	 */
-	public getCommits(repo: string, branches: ReadonlyArray<string> | null, maxCommits: number, showTags: boolean, showRemoteBranches: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, commitOrdering: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>): Promise<GitCommitData> {
+	public getCommits(repo: string, branches: ReadonlyArray<string> | null, maxCommits: number, showTags: boolean, showRemoteBranches: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, commitOrdering: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>, pathFilter: GitPathFilter | null = null): Promise<GitCommitData> {
 		const config = getConfig();
+		// A stash is only shown next to its base commit, which a path filter may leave out, so a filtered graph shows no stashes.
+		if (pathFilter !== null) stashes = [];
 		return Promise.all([
-			this.getLog(repo, branches, maxCommits + 1, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, commitOrdering, remotes, hideRemotes, stashes),
+			this.getLog(repo, branches, maxCommits + 1, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, commitOrdering, remotes, hideRemotes, stashes, pathFilter),
 			this.getRefs(repo, showRemoteBranches, config.showRemoteHeads, hideRemotes).then((refData: GitRefData) => refData, (errorMessage: string) => errorMessage)
 		]).then(async (results) => {
 			let commits: GitCommitRecord[] = results[0], refData: GitRefData | string = results[1], i;
@@ -183,7 +189,13 @@ export class DataSource extends Disposable {
 				}
 			}
 
-			if (refData.head !== null && config.showUncommittedChanges) {
+			if (refData.head !== null && config.showUncommittedChanges && pathFilter !== null) {
+				// The uncommitted changes sit above the newest commit on HEAD that changed the filtered path.
+				const [numUncommittedChanges, parent] = await Promise.all([this.getUncommittedChanges(repo, pathFilter), this.getLatestCommitChangingPath(repo, pathFilter)]);
+				if (numUncommittedChanges > 0 && parent !== null && commits.some((commit) => commit.hash === parent)) {
+					commits.unshift({ hash: UNCOMMITTED, parents: [parent], author: '*', email: '', date: Math.round((new Date()).getTime() / 1000), message: 'Uncommitted Changes (' + numUncommittedChanges + ')' });
+				}
+			} else if (refData.head !== null && config.showUncommittedChanges) {
 				for (i = 0; i < commits.length; i++) {
 					if (refData.head === commits[i].hash) {
 						const numUncommittedChanges = await this.getUncommittedChanges(repo);
@@ -1496,10 +1508,17 @@ export class DataSource extends Disposable {
 	 * @param stashes An array of all stashes in the repository.
 	 * @returns An array of commits.
 	 */
-	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>) {
+	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>, pathFilter: GitPathFilter | null = null) {
 		const args = ['-c', 'log.showSignature=false', 'log', '--max-count=' + num, '--format=' + this.gitFormatLog, '--' + order + '-order'];
+		const follow = pathFilter !== null && isFollowingRenames(pathFilter);
 		if (onlyFollowFirstParent) {
 			args.push('--first-parent');
+		}
+		if (follow) {
+			args.push('--follow');
+		} else if (pathFilter !== null) {
+			// Rewrite each commit's parents to the nearest commits that also change the path, so the graph stays connected.
+			args.push('--parents');
 		}
 		if (branches !== null) {
 			for (let i = 0; i < branches.length; i++) {
@@ -1527,6 +1546,7 @@ export class DataSource extends Disposable {
 			args.push('HEAD');
 		}
 		args.push('--');
+		if (pathFilter !== null) args.push(getPathspec(pathFilter));
 
 		return this.spawnGit(args, repo, (stdout) => {
 			let lines = stdout.split(EOL_REGEX);
@@ -1536,8 +1556,73 @@ export class DataSource extends Disposable {
 				if (line.length !== 6) break;
 				commits.push({ hash: line[0], parents: line[1] !== '' ? line[1].split(' ') : [], author: line[2], email: line[3], date: parseInt(line[4]), message: line[5] });
 			}
+			if (follow) {
+				// git log --follow doesn't rewrite parents, so draw the file's history as one line, each commit following the next one listed.
+				for (let i = 0; i < commits.length; i++) {
+					commits[i].parents = i + 1 < commits.length ? [commits[i + 1].hash] : [];
+				}
+			}
 			return commits;
 		});
+	}
+
+	/**
+	 * Get the newest commit on HEAD that changes a path.
+	 * @param repo The path of the repository.
+	 * @param pathFilter The path to look for.
+	 * @returns The commit hash, or NULL if no commit on HEAD changes the path.
+	 */
+	private getLatestCommitChangingPath(repo: string, pathFilter: GitPathFilter) {
+		const args = ['-c', 'log.showSignature=false', 'log', '--max-count=1', '--format=%H'];
+		if (isFollowingRenames(pathFilter)) args.push('--follow');
+		args.push('HEAD', '--', getPathspec(pathFilter));
+		return this.spawnGit(args, repo, (stdout) => stdout.trim() || null).catch(() => null);
+	}
+
+	/**
+	 * Get the files tracked at HEAD, for the graph's file and folder suggestions.
+	 * @param repo The path of the repository.
+	 * @returns The tracked files.
+	 */
+	public getTrackedFiles(repo: string): Promise<{ files: string[], error: ErrorInfo }> {
+		return this.spawnGit(['ls-files', '-z'], repo, (stdout) => stdout.split('\0').filter((file) => file !== '')).then(
+			(files) => ({ files: files, error: null }),
+			(errorMessage: string) => ({ files: [], error: errorMessage })
+		);
+	}
+
+	/**
+	 * Get the paths that recent history deleted or renamed away, for the graph's file and folder suggestions. Finding them can
+	 * take seconds in a large repository, so they are kept until a reference moves.
+	 * @param repo The path of the repository.
+	 * @param tracked The files tracked at HEAD, which are left out.
+	 * @returns The paths only in history.
+	 */
+	public async getHistoryOnlyPaths(repo: string, tracked: ReadonlyArray<string>): Promise<string[]> {
+		const key = await this.spawnGit(['show-ref', '--head', '-s'], repo, (stdout) => stdout).catch(() => null);
+		let entry = this.historyPathsCache.get(repo);
+		if (key === null || entry === undefined || entry.key !== key) {
+			// Limited to recent history so a very large repository still answers quickly.
+			entry = {
+				key: key ?? '',
+				paths: this.spawnGit(['-c', 'log.showSignature=false', 'log', '--all', '--max-count=' + REPO_PATHS_HISTORY_COMMITS, '--diff-filter=DR', '-M', '--name-status', '-z', '--format='], repo, (stdout) => {
+					const paths: string[] = [], fields = stdout.split('\0');
+					for (let i = 0; i < fields.length; i++) {
+						const status = fields[i].replace(/^\n+/, '');
+						if (status.startsWith('D')) {
+							paths.push(fields[++i]);
+						} else if (status.startsWith('R')) {
+							paths.push(fields[++i]);
+							i++;
+						}
+					}
+					return [...new Set(paths)].filter((file) => typeof file === 'string' && file !== '');
+				}).catch(() => <string[]>[])
+			};
+			if (key !== null) this.historyPathsCache.set(repo, entry);
+		}
+		const trackedSet = new Set(tracked);
+		return (await entry.paths).filter((file) => !trackedSet.has(file));
 	}
 
 	/**
@@ -1697,8 +1782,10 @@ export class DataSource extends Disposable {
 	 * @param repo The path of the repository.
 	 * @returns The number of uncommitted changes.
 	 */
-	private getUncommittedChanges(repo: string) {
-		return this.spawnGit(['status', '--untracked-files=' + (getConfig().showUntrackedFiles ? 'all' : 'no'), '--porcelain'], repo, (stdout) => {
+	private getUncommittedChanges(repo: string, pathFilter: GitPathFilter | null = null) {
+		const args = ['status', '--untracked-files=' + (getConfig().showUntrackedFiles ? 'all' : 'no'), '--porcelain'];
+		if (pathFilter !== null) args.push('--', getPathspec(pathFilter));
+		return this.spawnGit(args, repo, (stdout) => {
 			const numLines = stdout.split(EOL_REGEX).length;
 			return numLines > 1 ? numLines - 1 : 0;
 		});
@@ -1910,6 +1997,24 @@ function getErrorMessage(error: Error | null, stdoutBuffer: Buffer, stderr: stri
  * @param lines The array of lines.
  * @returns The same array.
  */
+/**
+ * Get the Git pathspec for a path filter. Files and folders are literal paths, so characters like `*` in their names are not
+ * treated as patterns. Patterns use Git's default matching, in which `*` also matches `/`.
+ * @param pathFilter The path filter.
+ * @returns The pathspec.
+ */
+export function getPathspec(pathFilter: GitPathFilter) {
+	return pathFilter.kind === 'pattern' ? ':(top)' + pathFilter.path : ':(top,literal)' + pathFilter.path;
+}
+
+/**
+ * Does a path filter follow its file across renames. Only a single file can be followed.
+ * @param pathFilter The path filter.
+ */
+export function isFollowingRenames(pathFilter: GitPathFilter) {
+	return pathFilter.follow && pathFilter.kind === 'file';
+}
+
 function removeTrailingBlankLines(lines: string[]) {
 	while (lines.length > 0 && lines[lines.length - 1] === '') {
 		lines.pop();

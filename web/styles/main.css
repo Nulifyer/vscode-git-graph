@@ -90,7 +90,7 @@ code{
 
 #scrollShadow.active{
 	position:fixed;
-	top:0;
+	top:var(--git-graphity-top-bar-height, 0);
 	left:0;
 	right:0;
 	height:0;
@@ -895,32 +895,48 @@ body.tagLabelsRightAligned .gitRef.tag{
 
 /* Controls */
 
-#controls{
-	display:block;
-	position:relative;
-	left:0;
-	right:0;
+#topBar{
+	position:sticky;
 	top:0;
-	padding:4px 132px 4px 0;
+	z-index:8;
+	background-color:var(--vscode-editor-background);
+}
+
+#controls{
+	position:relative;
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:6px 8px;
+	padding:6px 8px;
 	border-bottom:1px solid var(--git-graphity-border);
-	line-height:32px;
-	text-align:center;
-	font-weight:700;
 	font-size:13px;
+	text-align:left;
 	-webkit-user-select:none;
 	user-select:none;
 }
 
-#repoControl, #branchControl, #showRemoteBranchesControl{
-	display:inline-block;
+#repoControl, #branchControl{
+	display:inline-flex;
+	align-items:center;
+	gap:4px;
+	flex:0 1 auto;
+	min-width:0;
 	white-space:nowrap;
-	margin:0 10px;
 }
-#repoDropdown, #branchDropdown{
-	margin-left:3px;
+#controls .dropdown{
+	margin-top:0;
 }
-#showRemoteBranchesControl > .customCheckbox{
-	margin-right:6px;
+.controlIcon{
+	display:inline-flex;
+	flex:none;
+	color:var(--vscode-icon-foreground, var(--vscode-foreground));
+	opacity:0.8;
+}
+.controlIcon svg{
+	width:16px;
+	height:16px;
+	fill:currentColor;
 }
 
 .dropdownCurrentValue{
@@ -933,87 +949,16 @@ body.tagLabelsRightAligned .gitRef.tag{
 	max-width:40vw;
 }
 
-#findBtn, #terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn{
-	position:absolute;
-	top:50%;
-	width:20px;
-	height:20px;
-	margin-top:-10px;
+#terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn{
 	cursor:pointer;
 	-webkit-user-select:none;
 	user-select:none;
 }
-#findBtn{
-	right:100px;
-}
-#terminalBtn{
-	right:70px;
-}
-#settingsBtn{
-	right:40px;
-}
-#fetchBtn{
-	display:none;
-	right:40px;
-}
-#refreshBtn{
-	right:10px;
-}
 #refreshBtn.refreshing{
 	cursor:default;
 }
-#findBtn svg, #terminalBtn svg, #settingsBtn svg, #fetchBtn svg, #refreshBtn svg{
-	position:absolute;
-	fill:var(--vscode-icon-foreground, var(--vscode-foreground));
-	opacity:1;
-	stroke:var(--vscode-icon-foreground, var(--vscode-foreground));
-	stroke-opacity:0.5;
-	stroke-width:0;
-}
-#findBtn svg, #terminalBtn svg{
-	stroke-width:0.5px;
-}
-#findBtn:hover svg, #terminalBtn:hover svg, #settingsBtn:hover svg, #fetchBtn:hover svg, #refreshBtn:hover svg{
-	opacity:1;
-	stroke-width:0.5px;
-}
-#findBtn:hover svg, #terminalBtn:hover svg{
-	stroke-width:1px;
-}
-#findBtn svg, #terminalBtn svg, #settingsBtn svg, #fetchBtn svg{
-	left:1px;
-	top:1px;
-	width:18px !important;
-	height:18px !important;
-}
-#refreshBtn svg{
-	left:2px;
-	top:2px;
-	width:16px !important;
-	height:16px !important;
-}
 #refreshBtn.refreshing svg{
-	left:3.25px;
-	top:2px;
-	width:13.5px !important;
-	height:18px !important;
 	animation:loadingIconAnimation 2s linear infinite;
-}
-
-#controls.fetchSupported{
-	padding-right:162px;
-}
-#controls.fetchSupported #findBtn{
-	right:130px;
-}
-#controls.fetchSupported #terminalBtn{
-	right:100px;
-}
-#controls.fetchSupported #settingsBtn{
-	right:70px;
-}
-#controls.fetchSupported #fetchBtn{
-	display:block;
 }
 
 #controls input:focus{
@@ -1021,6 +966,15 @@ body.tagLabelsRightAligned .gitRef.tag{
 }
 #controls label{
 	cursor:pointer;
+}
+
+/* A narrow view puts the omnibox on its own row */
+@media (max-width: 600px){
+	#controls .omnibox{
+		order:10;
+		flex-basis:100%;
+		max-width:none;
+	}
 }
 
 
@@ -1144,12 +1098,12 @@ label > input[type=radio]:checked ~ .customRadio:after{
 	user-select:none;
 }
 /* Native action states and keyboard focus */
-:is(#findBtn, #terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn, .cdvControlBtn):hover{
+:is(#terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn, .cdvControlBtn):hover{
 	background-color:var(--vscode-toolbar-hoverBackground);
 	outline:1px solid var(--vscode-toolbar-hoverOutline, transparent);
 	border-radius:3px;
 }
-:is(#findBtn, #terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn, .cdvControlBtn):active{
+:is(#terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn, .cdvControlBtn):active{
 	background-color:var(--vscode-toolbar-activeBackground);
 }
 #controls input:focus-visible ~ .customCheckbox{
@@ -1165,12 +1119,12 @@ label > input[type=radio]:checked ~ .customRadio:after{
 
 
 /* Workbench controls follow VS Code action bars, Quick Pick lists and dialogs. */
-#controls { --workflow-toolbar-space: 196px; padding-right: var(--workflow-toolbar-space); }
-#controls .workflowToolbar { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 2px; height: 24px; color: var(--vscode-icon-foreground, var(--vscode-foreground)); }
-#controls .workflowToolbar > :is(#findBtn, #terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn), .workflowIcon { position: static; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; margin: 0; padding: 3px; box-sizing: border-box; border: 0; border-radius: 3px; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer; }
+#controls .workflowToolbar { display: flex; flex: none; align-items: center; gap: 2px; height: 26px; margin-left: auto; color: var(--vscode-icon-foreground, var(--vscode-foreground)); }
+#controls .workflowToolbar > :is(#terminalBtn, #settingsBtn, #fetchBtn, #refreshBtn), .workflowIcon { position: static; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 26px; width: 26px; height: 26px; margin: 0; padding: 5px; box-sizing: border-box; border: 0; border-radius: 3px; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer; }
 #controls .workflowToolbar #fetchBtn { display: none; }
-#controls.fetchSupported { --workflow-toolbar-space: 222px; }
 #controls.fetchSupported .workflowToolbar #fetchBtn { display: inline-flex; }
+#controls .workflowToolbar .workflowSeparator { flex: none; width: 1px; height: 16px; margin: 0 4px; background-color: var(--vscode-widget-border, var(--git-graphity-border)); }
+#controls .workflowToolbar .workflowSeparator:hover { background-color: var(--vscode-widget-border, var(--git-graphity-border)); }
 #controls .workflowToolbar svg, .workflowIcon svg { position: static; width: 16px; height: 16px; fill: currentColor; stroke: none; flex-shrink: 0; }
 #controls .workflowToolbar > :hover, .workflowIcon:hover { background-color: var(--vscode-toolbar-hoverBackground); }
 .workflowIcon:focus-visible, #controls .workflowToolbar > :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -1246,7 +1200,7 @@ label > input[type=radio]:checked ~ .customRadio:after{
 .rebaseSubject { flex: 1; min-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rebaseHash { color: var(--vscode-descriptionForeground); font-size: 11px; }
 .rebaseRow textarea { flex: 0 0 100%; margin: 4px 0; }
-.operationBanner { margin-right: calc(-1 * var(--workflow-toolbar-space)); padding: 8px 12px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-top: 1px solid var(--git-graphity-border); text-align: left; font-size: 12px; font-weight: 400; line-height: 20px; }
+.operationBanner { order: 20; flex: 1 0 100%; margin: 0 -8px -6px; padding: 8px 12px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-top: 1px solid var(--git-graphity-border); text-align: left; font-size: 12px; font-weight: 400; line-height: 20px; }
 .operationBanner[hidden] { display: none; }
 .operationBanner p { margin: 0 0 6px; }
 .operationBanner .workflowButton { margin-right: 6px; }
@@ -1262,8 +1216,6 @@ label > input[type=radio]:checked ~ .customRadio:after{
 .contextMenuItem:focus, tr.commit:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .expandHistoryGroup { margin-left: 8px; padding: 0 5px; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; font-size: 12px; cursor: pointer; }
 
-#findFuzzy { height: 22px; padding: 0 4px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--vscode-icon-foreground); font: inherit; line-height: 20px; cursor: pointer; }
-#findFuzzy[aria-pressed=true] { background: var(--vscode-inputOption-activeBackground); color: var(--vscode-inputOption-activeForeground); border-color: var(--vscode-inputOption-activeBorder); }
 
 @media (max-width: 800px) { .conflictFileRow { flex-wrap: wrap; } .conflictFileRow > span { flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; } }
 

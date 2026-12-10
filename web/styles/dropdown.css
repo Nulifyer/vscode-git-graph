@@ -155,3 +155,23 @@
 	user-select:none;
 	font-style:italic;
 }
+
+/* A setting that changes which options are listed, such as showing remote branches */
+.dropdownToggle{
+	position:sticky;
+	bottom:0;
+	display:flex;
+	align-items:center;
+	gap:8px;
+	padding:6px 10px;
+	border-top:1px solid var(--vscode-dropdown-border);
+	background-color:var(--vscode-menu-background);
+	white-space:normal;
+	cursor:pointer;
+	-webkit-user-select:none;
+	user-select:none;
+}
+.dropdownToggle:hover{
+	background-color:var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
+	color:var(--vscode-menu-selectionForeground, inherit);
+}

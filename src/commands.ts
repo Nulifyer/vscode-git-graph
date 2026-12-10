@@ -9,7 +9,7 @@ import { CodeReviewData, CodeReviews, ExtensionState } from './extensionState';
 import { GitGraphityView } from './gitGraphityView';
 import { Logger } from './logger';
 import { RepoManager } from './repoManager';
-import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
+import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, pathWithTrailingSlash, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -49,6 +49,7 @@ export class CommandManager extends Disposable {
 		// Register Extension Commands
 		this.registerCommand('git-graphity.view', (arg) => this.view(arg));
 		this.registerCommand('git-graphity.compare', () => this.compare());
+		this.registerCommand('git-graphity.showInGitGraphity', (arg) => this.showInGitGraphity(arg));
 		this.registerCommand('git-graphity.addGitRepository', () => this.addGitRepository());
 		this.registerCommand('git-graphity.removeGitRepository', () => this.removeGitRepository());
 		this.registerCommand('git-graphity.clearAvatarCache', () => this.clearAvatarCache());
@@ -123,6 +124,44 @@ export class CommandManager extends Disposable {
 		}
 
 		GitGraphityView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, loadRepo !== null ? { repo: loadRepo } : null);
+	}
+
+	/**
+	 * The method run when the `git-graphity.showInGitGraphity` command is invoked. Opens the Git Graphity View with the graph
+	 * filtered to the commits that change a file or folder.
+	 * @param arg The file or folder, when the command is run from the Explorer or an editor tab. Otherwise the active editor's file is used.
+	 */
+	private async showInGitGraphity(arg: any) {
+		const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri;
+		if (!uri || uri.scheme !== 'file') {
+			showErrorMessage('Choose a file or folder to show in Git Graphity.');
+			return;
+		}
+
+		let filePath = getPathFromUri(uri), repo = this.repoManager.getRepoContainingFile(filePath);
+		if (repo === null) {
+			filePath = await resolveToSymbolicPath(filePath);
+			repo = this.repoManager.getRepoContainingFile(filePath);
+		}
+		if (repo === null && (await this.repoManager.getKnownRepo(filePath)) === null) {
+			showErrorMessage('"' + filePath + '" isn\'t in a repository that Git Graphity knows about.');
+			return;
+		}
+		if (repo === null) {
+			// The folder is a repository's root
+			GitGraphityView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, { repo: (await this.repoManager.getKnownRepo(filePath))! });
+			return;
+		}
+
+		let isFolder = false;
+		try {
+			isFolder = (await vscode.workspace.fs.stat(uri)).type === vscode.FileType.Directory;
+		} catch (_) { /* A deleted file is still a file */ }
+		const relativePath = filePath.substring(pathWithTrailingSlash(repo).length).replace(/\/+$/, '');
+		GitGraphityView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, {
+			repo: repo,
+			pathFilter: { path: relativePath, kind: isFolder ? 'folder' : 'file', follow: false }
+		});
 	}
 
 	/**

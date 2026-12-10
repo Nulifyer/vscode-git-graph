@@ -156,6 +156,13 @@ export class Uri implements vscode.Uri {
 	}
 }
 
+export enum FileType {
+	Unknown = 0,
+	File = 1,
+	Directory = 2,
+	SymbolicLink = 64
+}
+
 export enum StatusBarAlignment {
 	Left = 1,
 	Right = 2
@@ -197,6 +204,9 @@ export const workspace = {
 		onDidDelete: jest.fn(),
 		dispose: jest.fn()
 	})),
+	fs: {
+		stat: jest.fn(async (_: Uri) => ({ type: FileType.File }))
+	},
 	getConfiguration: jest.fn(() => mocks.workspaceConfiguration),
 	onDidChangeWorkspaceFolders: jest.fn((_: () => Promise<void>) => ({ dispose: jest.fn() })),
 	onDidCloseTextDocument: jest.fn((_: () => void) => ({ dispose: jest.fn() })),

@@ -1,130 +1,398 @@
-.findWidget{
-	display:block;
-	position:fixed;
-	top:-42px;
-	right:28px;
-	height:34px;
-	padding:0 10px;
-	z-index:21;
-	background-color:var(--vscode-editorWidget-background);
-	box-shadow:0 2px 8px var(--vscode-widget-shadow);
-	line-height:34px;
-	font-size:13px;
-	color:var(--vscode-editorSuggestWidget-foreground);
-	fill:var(--vscode-editorSuggestWidget-foreground);
-	fill-opacity:0.7;
-	white-space:nowrap;
-}
-.findWidget.active{
-	top:0;
-}
-.findWidget.transition{
-	transition:top .2s linear;
-}
-.findWidget[data-error] #findInput, .findWidget[data-error]:after{
-	outline:1px solid var(--vscode-inputValidation-errorBorder) !important;
-}
-.findWidget[data-error]:after{
-	content:attr(data-error);
-	position:relative;
-	display:block;
-	top:-5px;
-	left:0;
-	width:201px;
-	padding:5px;
-	font-size:12px;
-	line-height:16px;
-	background-color:var(--vscode-inputValidation-errorBackground);
-	outline-offset:-1px !important;
-	white-space:normal;
-}
+/* Omnibox: one field in the top bar that finds commits and filters the graph to a path */
 
-#findInput{
-	display:inline-block;
-	vertical-align:top;
-	margin-top:4px;
-	padding:5px 47px 5px 5px;
-	border:0;
-	height:16px;
-	width:159px;
+.omnibox{
+	position:relative;
+	display:flex;
+	align-items:center;
+	flex:1 1 260px;
+	min-width:200px;
+	max-width:640px;
+	height:26px;
+	box-sizing:border-box;
+	border:1px solid var(--vscode-input-border, var(--vscode-dropdown-border, transparent));
+	border-radius:6px;
 	background-color:var(--vscode-input-background);
 	color:var(--vscode-input-foreground);
-	font-size:13px;
-	outline-offset:-1px !important;
+	font-weight:normal;
 }
-#findInput:focus{
-	outline:1px solid var(--vscode-focusBorder);
+.omnibox:focus-within{
+	border-color:var(--vscode-focusBorder);
+}
+.omnibox[data-error]{
+	border-color:var(--vscode-inputValidation-errorBorder);
+}
+.omniboxIcon{
+	display:inline-flex;
+	flex:none;
+	margin:0 2px 0 6px;
+	color:var(--vscode-icon-foreground, var(--vscode-foreground));
+	opacity:0.7;
+}
+.omniboxIcon svg, .omniboxButton svg, .omniboxRowIcon svg, .pathFilterIcon svg, .pathFilterClear svg{
+	position:static;
+	width:16px;
+	height:16px !important;
+	fill:currentColor;
+	fill-opacity:1;
+}
+#findInput{
+	flex:1 1 auto;
+	min-width:0;
+	height:24px;
+	margin:0;
+	padding:0 4px;
+	border:0;
+	outline:none;
+	background:transparent;
+	color:inherit;
+	font:inherit;
+	font-size:13px;
 }
 #findInput::placeholder{
 	color:var(--vscode-input-placeholderForeground);
-}
-
-.findModifier{
-	display:block;
-	position:absolute;
-	top:7px;
-	height:20px;
-	width:20px;
-	line-height:20px;
-	font-size:11px;
-	cursor:pointer;
-	-webkit-user-select:none;
-	user-select:none;
-	text-align:center;
-	color:var(--vscode-input-foreground);
-	opacity:0.7;
-}
-.findModifier.active, #findOpenCdv.active{
-	outline:1px solid var(--vscode-inputOption-activeBorder);
-	outline-offset:-1px;
-	background-color:var(--vscode-inputOption-activeBackground);
-}
-.findModifier:hover, .findModifier.active{
 	opacity:1;
 }
-#findCaseSensitive{
-	left:176px;
-}
-#findRegex{
-	left:198px;
+#findPosition{
+	flex:none;
+	padding:0 4px;
 	font-size:12px;
+	white-space:nowrap;
+	color:var(--vscode-descriptionForeground);
+}
+#findPosition:empty{
+	display:none;
+}
+.omniboxButton{
+	display:none;
+	flex:none;
+	align-items:center;
+	justify-content:center;
+	width:20px;
+	height:20px;
+	margin:0 1px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:transparent;
+	color:var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor:pointer;
+}
+.omniboxButton:last-of-type{
+	margin-right:3px;
+}
+.omnibox.finding :is(#findPrev, #findNext), .omnibox.hasText #findClose{
+	display:inline-flex;
+}
+.omniboxButton:hover:not(:disabled){
+	background-color:var(--vscode-toolbar-hoverBackground);
+}
+.omniboxButton:disabled{
+	opacity:0.4;
+	cursor:default;
+}
+.omniboxButton:focus-visible{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:-1px;
 }
 
-#findPosition, #findPrev, #findNext, #findOpenCdv, #findClose{
-	display:inline-block;
+.omniboxList{
+	position:absolute;
+	top:calc(100% + 3px);
+	z-index:30;
+	box-sizing:border-box;
+	max-height:min(440px, 70vh);
+	overflow-y:auto;
+	padding:4px 0;
+	border:1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, transparent));
+	border-radius:6px;
+	background-color:var(--vscode-quickInput-background, var(--vscode-editorWidget-background));
+	color:var(--vscode-quickInput-foreground, var(--vscode-foreground));
+	box-shadow:0 4px 16px var(--vscode-widget-shadow);
+	font-size:13px;
+	line-height:22px;
+	text-align:left;
+}
+.omniboxList[hidden]{
+	display:none;
+}
+.omniboxGroup + .omniboxGroup{
+	margin-top:4px;
+}
+.omniboxGroupHeader{
+	display:flex;
+	justify-content:space-between;
+	gap:12px;
+	padding:2px 10px 0;
+	font-size:11px;
+	font-weight:600;
+	line-height:20px;
+	color:var(--vscode-descriptionForeground);
+}
+.omniboxGroupStatus{
+	font-weight:normal;
+}
+.omniboxOption{
+	display:flex;
+	align-items:center;
+	gap:6px;
+	height:24px;
+	padding:0 10px;
+	white-space:nowrap;
+	cursor:pointer;
+}
+.omniboxOption.active{
+	background-color:var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground));
+	color:var(--vscode-quickInputList-focusForeground, var(--vscode-list-activeSelectionForeground));
+	outline:1px solid var(--vscode-list-focusOutline, transparent);
+	outline-offset:-1px;
+}
+.omniboxRowIcon{
+	display:inline-flex;
+	flex:none;
+	opacity:0.8;
+}
+.omniboxLabel{
+	flex:1 1 auto;
+	min-width:0;
+	overflow:hidden;
+	text-overflow:ellipsis;
+}
+.omniboxList mark{
+	background:transparent;
+	color:var(--vscode-list-highlightForeground);
+	font-weight:600;
+}
+.omniboxOption.active mark{
+	color:var(--vscode-list-focusHighlightForeground, var(--vscode-list-highlightForeground));
+}
+.omniboxList code, .pathFilterEmpty code{
+	font-family:var(--vscode-editor-font-family);
+	font-size:12px;
+}
+.omniboxMeta{
+	flex:none;
+	margin-left:auto;
+	padding-left:12px;
+	font-size:12px;
+	opacity:0.8;
+}
+.omniboxNote{
+	padding:0 10px 2px 32px;
+	font-size:12px;
+	color:var(--vscode-descriptionForeground);
+}
+.omniboxError{
+	color:var(--vscode-errorForeground);
+	white-space:normal;
+}
+.omniboxSearchAll{
+	padding-top:4px;
+	border-top:1px solid var(--vscode-widget-border, var(--git-graphity-border));
+}
+.omniboxOptions{
+	display:flex;
+	flex-wrap:wrap;
+	gap:2px;
+	margin-top:4px;
+	padding:4px 8px 0;
+	border-top:1px solid var(--vscode-widget-border, var(--git-graphity-border));
+}
+.omniboxToggle{
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	min-width:22px;
+	height:22px;
+	padding:0 6px;
+	border:1px solid transparent;
+	border-radius:3px;
+	background:transparent;
+	color:inherit;
+	font:inherit;
+	font-size:12px;
+	cursor:pointer;
+}
+.omniboxToggle svg{
+	width:14px;
+	height:14px;
+	fill:currentColor;
+}
+.omniboxToggle:hover{
+	background-color:var(--vscode-toolbar-hoverBackground);
+}
+.omniboxToggle[aria-pressed=true]{
+	border-color:var(--vscode-inputOption-activeBorder, transparent);
+	background-color:var(--vscode-inputOption-activeBackground);
+	color:var(--vscode-inputOption-activeForeground, inherit);
+}
+.omniboxToggle:focus-visible{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:-1px;
+}
+
+/* Paths keep their file name visible: a long folder is cut from its start */
+.omniboxPath{
+	display:flex;
+	flex:1 1 auto;
+	min-width:0;
+}
+.omniboxPathDir, .pathFilterDir{
+	flex:0 1 auto;
+	min-width:0;
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap;
+	direction:rtl;
+	opacity:0.75;
+}
+.omniboxPathDir > bdi, .pathFilterDir > bdi{
+	direction:ltr;
+}
+.omniboxPathBase, .pathFilterBase{
+	flex:none;
+	white-space:nowrap;
+}
+.pathFilterBase{
+	font-weight:600;
+}
+
+
+/* The row under the top bar while the graph is filtered to a path */
+
+.pathFilterBar{
+	display:flex;
+	align-items:center;
+	gap:8px;
+	min-height:30px;
+	padding:2px 8px;
+	box-sizing:border-box;
+	border-bottom:1px solid var(--git-graphity-border);
+	background-color:var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	font-size:13px;
 	-webkit-user-select:none;
 	user-select:none;
 }
-#findPosition{
-	min-width:75px;
-	margin-left:10px;
+.pathFilterBar[hidden]{
+	display:none;
 }
-#findPrev, #findNext, #findOpenCdv, #findClose{
-	position:relative;
-	width:20px;
-	height:20px;
-	vertical-align:top;
-	margin:7px 0 0 6px;
+.pathFilterIcon{
+	display:inline-flex;
+	flex:none;
+	color:var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+.pathFilterPath{
+	display:flex;
+	flex:0 1 auto;
+	min-width:0;
+	padding:2px 4px;
+	border:0;
+	border-radius:3px;
+	background:transparent;
+	color:inherit;
+	font:inherit;
 	cursor:pointer;
 }
-#findPrev svg, #findNext svg, #findOpenCdv svg{
-	position:absolute;
-	left:3px;
-	top:3px;
+.pathFilterPath:hover{
+	background-color:var(--vscode-toolbar-hoverBackground);
 }
-#findClose svg{
-	position:absolute;
-	left:2px;
-	top:2px;
-	width:16px !important;
-	height:16px !important;
+.pathFilterFollow{
+	display:inline-flex;
+	align-items:center;
+	gap:6px;
+	flex:none;
+	position:relative;
+	white-space:nowrap;
+	cursor:pointer;
 }
-#findPrev:hover, #findNext:hover, #findOpenCdv:hover, #findOpenCdv.active, #findClose:hover{
-	fill-opacity:1;
-}
-#findPrev.disabled, #findNext.disabled{
-	fill-opacity:0.3;
+.pathFilterFollow.disabled{
+	opacity:0.5;
 	cursor:default;
+}
+.pathFilterCount{
+	flex:none;
+	margin-left:auto;
+	font-size:12px;
+	white-space:nowrap;
+	color:var(--vscode-descriptionForeground);
+}
+.pathFilterClear{
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	flex:none;
+	width:24px;
+	height:24px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:transparent;
+	color:var(--vscode-icon-foreground, var(--vscode-foreground));
+	cursor:pointer;
+}
+.pathFilterClear:hover{
+	background-color:var(--vscode-toolbar-hoverBackground);
+}
+.pathFilterBar :is(.pathFilterPath, .pathFilterClear):focus-visible{
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:-1px;
+}
+.pathFilterEmpty{
+	padding:32px 16px;
+	text-align:center;
+	color:var(--vscode-descriptionForeground);
+}
+.pathFilterEmpty p{
+	margin:0 0 12px;
+}
+.pathFilterEmptyActions{
+	display:flex;
+	justify-content:center;
+	gap:8px;
+}
+
+
+/* On/off switches, in the filter row and the branch menu */
+
+.pathFilterFollowInput, .dropdownToggleInput{
+	position:absolute;
+	width:1px;
+	height:1px;
+	margin:0;
+	opacity:0;
+}
+.pathFilterSwitch, .dropdownToggleSwitch{
+	position:relative;
+	flex:none;
+	width:26px;
+	height:14px;
+	box-sizing:border-box;
+	border:1px solid var(--vscode-checkbox-border, var(--vscode-input-border, var(--git-graphity-border)));
+	border-radius:7px;
+	background-color:var(--vscode-checkbox-background, var(--vscode-input-background));
+	transition:background-color .1s linear;
+}
+.pathFilterSwitch:after, .dropdownToggleSwitch:after{
+	content:"";
+	position:absolute;
+	top:2px;
+	left:2px;
+	width:8px;
+	height:8px;
+	border-radius:50%;
+	background-color:var(--vscode-checkbox-foreground, var(--vscode-foreground));
+	transition:transform .1s linear;
+}
+:is(.pathFilterFollowInput, .dropdownToggleInput):checked + :is(.pathFilterSwitch, .dropdownToggleSwitch){
+	border-color:var(--vscode-button-background);
+	background-color:var(--vscode-button-background);
+}
+:is(.pathFilterFollowInput, .dropdownToggleInput):checked + :is(.pathFilterSwitch, .dropdownToggleSwitch):after{
+	transform:translateX(12px);
+	background-color:var(--vscode-button-foreground);
+}
+:is(.pathFilterFollowInput, .dropdownToggleInput):focus-visible + :is(.pathFilterSwitch, .dropdownToggleSwitch){
+	outline:1px solid var(--vscode-focusBorder);
+	outline-offset:2px;
 }
 
 .findMatch{
@@ -136,19 +404,8 @@
 	outline-style:dotted;
 }
 
-/* Keep Find usable when the editor is split into a narrow pane. */
-.findInputGroup { display: inline-block; position: relative; vertical-align: top; }
-.findInputGroup #findCaseSensitive { left: auto; right: 24px; }
-.findInputGroup #findRegex { left: auto; right: 2px; }
-.findWidget[data-error]:after { color: var(--vscode-foreground); background: var(--vscode-editorWidget-background); }
-@media (max-width: 520px) {
- .findWidget { left: 16px; right: 16px; top: -90px; height: auto; padding: 4px 8px; display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(4, 20px); gap: 4px 6px; line-height: 24px; }
- .findWidget.active { top: 0; }
- .findInputGroup { grid-column: 1 / -1; min-width: 0; }
- .findInputGroup #findInput { width: 100%; height: 28px; margin: 0; box-sizing: border-box; }
- .findInputGroup .findModifier { top: 4px; }
- .findWidget #findFuzzy { margin: 0; }
- .findWidget #findPosition { min-width: 0; margin: 0; }
- .findWidget :is(#findPrev, #findNext, #findOpenCdv, #findClose) { margin: 2px 0; }
- .findWidget[data-error]:after { grid-column: 1 / -1; box-sizing: border-box; width: 100%; top: 0; }
+@media (prefers-reduced-motion: reduce){
+	.pathFilterSwitch, .dropdownToggleSwitch, .pathFilterSwitch:after, .dropdownToggleSwitch:after{
+		transition:none;
+	}
 }

@@ -17,6 +17,8 @@ class GitGraphityView {
 	private avatars: AvatarImageCollection = {};
 	private currentBranches: string[] | null = null;
 	private historyReference: string | null = null;
+	private pathFilter: GG.GitPathFilter | null = null;
+	private commitsLoaded = false;
 
 	private currentRepo!: string;
 	private currentRepoLoading: boolean = true;
@@ -51,7 +53,14 @@ class GitGraphityView {
 			? { index: this.expandedCommit.index, height: this.gitRepos[this.currentRepo].cdvHeight } : null;
 		const pinned = [this.expandedCommit?.commitHash, this.expandedCommit?.compareWithHash]
 			.map(hash => hash ? this.getCommitId(hash) : null).filter((index): index is number => index !== null);
-		return historyViewport(this.commits.length, this.viewElem.scrollTop - this.controlsElem.clientHeight - header, this.viewElem.clientHeight, 24, expansion, pinned);
+		return historyViewport(this.commits.length, this.viewElem.scrollTop - this.getControlsHeight() - header, this.viewElem.clientHeight, 24, expansion, pinned);
+	}
+
+	/**
+	 * The height of the top bar, and of the path filter row while it is shown, above the commit table.
+	 */
+	private getControlsHeight() {
+		return this.contentElem.offsetTop - 1;
 	}
 
 	public ensureCommitElement(hash: string): HTMLElement | null {
@@ -85,9 +94,10 @@ class GitGraphityView {
 
 	private readonly viewElem: HTMLElement;
 	private readonly controlsElem: HTMLElement;
+	private readonly contentElem: HTMLElement;
 	private readonly tableElem: HTMLElement;
 	private readonly footerElem: HTMLElement;
-	private readonly showRemoteBranchesElem: HTMLInputElement;
+	private readonly pathFilterElem: HTMLElement;
 	private readonly refreshBtnElem: HTMLElement;
 	private readonly scrollShadowElem: HTMLElement;
 
@@ -109,6 +119,10 @@ class GitGraphityView {
 		};
 
 		this.controlsElem = document.getElementById('controls')!;
+		this.contentElem = document.getElementById('content')!;
+		// The top bar stays in view while scrolling, so the scroll shadow sits under it
+		const topBarElem = document.getElementById('topBar')!;
+		new ResizeObserver(() => document.body.style.setProperty('--git-graphity-top-bar-height', topBarElem.offsetHeight + 'px')).observe(topBarElem);
 		this.tableElem = document.getElementById('commitTable')!;
 		this.footerElem = document.getElementById('footer')!;
 		this.scrollShadowElem = <HTMLInputElement>document.getElementById('scrollShadow')!;
@@ -130,11 +144,15 @@ class GitGraphityView {
 			this.requestLoadRepoInfoAndCommits(true, true);
 		});
 
-		this.showRemoteBranchesElem = <HTMLInputElement>document.getElementById('showRemoteBranchesCheckbox')!;
-		this.showRemoteBranchesElem.addEventListener('change', () => {
-			this.saveRepoStateValue(this.currentRepo, 'showRemoteBranchesV2', this.showRemoteBranchesElem.checked ? GG.BooleanOverride.Enabled : GG.BooleanOverride.Disabled);
+		this.branchDropdown.setToggle('Show remote branches', false, (checked) => {
+			this.saveRepoStateValue(this.currentRepo, 'showRemoteBranchesV2', checked ? GG.BooleanOverride.Enabled : GG.BooleanOverride.Disabled);
 			this.refresh(true);
 		});
+		document.querySelector('#repoControl .controlIcon')!.innerHTML = SVG_ICONS.repo;
+		document.querySelector('#branchControl .controlIcon')!.innerHTML = SVG_ICONS.branch;
+
+		this.pathFilterElem = document.getElementById('pathFilterBar')!;
+		this.observePathFilterBar();
 
 		this.refreshBtnElem = document.getElementById('refreshBtn')!;
 		this.refreshBtnElem.addEventListener('click', () => {
@@ -164,12 +182,15 @@ class GitGraphityView {
 			this.expandedCommit = prevState.expandedCommit;
 			this.avatars = prevState.avatars;
 			this.gitConfig = prevState.gitConfig;
+			this.pathFilter = prevState.pathFilter ?? null;
 			this.loadRepoInfo(prevState.gitBranches, prevState.gitBranchHead, prevState.gitRemotes, prevState.gitStashes, true);
 			this.loadCommits(prevState.commits, prevState.commitHead, prevState.gitTags, prevState.moreCommitsAvailable, prevState.onlyFollowFirstParent);
 			this.findWidget.restoreState(prevState.findWidget);
 			this.settingsWidget.restoreState(prevState.settingsWidget);
-			this.showRemoteBranchesElem.checked = getShowRemoteBranches(this.gitRepos[prevState.currentRepo].showRemoteBranchesV2);
+			this.branchDropdown.setToggleChecked(getShowRemoteBranches(this.gitRepos[prevState.currentRepo].showRemoteBranchesV2));
 		}
+		this.renderPathFilterBar();
+		this.findWidget.renderPlaceholder();
 
 		let loadViewTo = initialState.loadViewTo;
 		if (loadViewTo === null && prevState && prevState.currentRepoLoading && typeof prevState.currentRepo !== 'undefined') {
@@ -184,12 +205,11 @@ class GitGraphityView {
 			this.requestLoadRepoInfoAndCommits(false, false);
 		}
 
-		const fetchBtn = document.getElementById('fetchBtn')!, findBtn = document.getElementById('findBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
+		const fetchBtn = document.getElementById('fetchBtn')!, settingsBtn = document.getElementById('settingsBtn')!, terminalBtn = document.getElementById('terminalBtn')!;
 		fetchBtn.title = 'Fetch' + (this.config.fetchAndPrune ? ' & Prune' : '') + ' from Remote(s)';
+		fetchBtn.setAttribute('aria-label', fetchBtn.title);
 		fetchBtn.innerHTML = SVG_ICONS.download;
 		fetchBtn.addEventListener('click', () => this.fetchFromRemotesAction());
-		findBtn.innerHTML = SVG_ICONS.search;
-		findBtn.addEventListener('click', () => this.findWidget.show(true));
 		settingsBtn.innerHTML = SVG_ICONS.gear;
 		settingsBtn.addEventListener('click', () => this.settingsWidget.show(this.currentRepo));
 		terminalBtn.innerHTML = SVG_ICONS.terminal;
@@ -234,8 +254,13 @@ class GitGraphityView {
 			this.loadViewTo = null;
 		}
 
+		const pathFilter = this.loadViewTo !== null && typeof this.loadViewTo.pathFilter !== 'undefined' ? this.loadViewTo.pathFilter : null;
 		if (this.currentRepo !== newRepo) {
-			this.loadRepo(newRepo);
+			this.loadRepo(newRepo, pathFilter);
+			return true;
+		} else if (pathFilter !== null) {
+			this.loadViewTo = null;
+			this.setPathFilter(pathFilter);
 			return true;
 		} else {
 			this.finaliseRepoLoad(false);
@@ -243,12 +268,15 @@ class GitGraphityView {
 		}
 	}
 
-	private loadRepo(repo: string) {
+	private loadRepo(repo: string, pathFilter: GG.GitPathFilter | null = null) {
 		this.currentRepo = repo;
 		this.historyReference = null;
+		this.pathFilter = pathFilter;
+		this.renderPathFilterBar();
+		this.findWidget.renderPlaceholder();
 		this.highlightedPath.clear();
 		this.currentRepoLoading = true;
-		this.showRemoteBranchesElem.checked = getShowRemoteBranches(this.gitRepos[this.currentRepo].showRemoteBranchesV2);
+		this.branchDropdown.setToggleChecked(getShowRemoteBranches(this.gitRepos[this.currentRepo].showRemoteBranchesV2));
 		this.maxCommits = this.config.initialLoadCommits;
 		this.gitConfig = null;
 		this.gitRemotes = [];
@@ -382,6 +410,7 @@ class GitGraphityView {
 
 		const currentRepoLoading = this.currentRepoLoading;
 		this.currentRepoLoading = false;
+		this.commitsLoaded = true;
 		this.moreCommitsAvailable = moreAvailable;
 		this.onlyFollowFirstParent = onlyFollowFirstParent;
 		this.commits = commits;
@@ -450,6 +479,7 @@ class GitGraphityView {
 			this.renderRefreshButton();
 		}
 
+		this.renderPathFilterBar();
 		this.finaliseRepoLoad(true);
 	}
 
@@ -487,6 +517,7 @@ class GitGraphityView {
 
 	private clearCommits() {
 		closeDialogAndContextMenu();
+		this.commitsLoaded = false;
 		this.moreCommitsAvailable = false;
 		this.commits = [];
 		this.fullCommits = [];
@@ -519,6 +550,9 @@ class GitGraphityView {
 			if (refreshState.inProgress && refreshState.loadCommitsRefreshId === msg.refreshId) {
 				this.loadCommits(msg.commits, msg.head, msg.tags, msg.moreCommitsAvailable, msg.onlyFollowFirstParent);
 			}
+		} else if (this.pathFilter !== null && this.pathFilter.follow && msg.error.includes('--follow')) {
+			// Git refuses --follow in some cases. Show the file's history without following renames.
+			this.setPathFilter({ ...this.pathFilter, follow: false });
 		} else {
 			const error = this.gitBranches.length === 0 && msg.error.indexOf('bad revision \'HEAD\'') > -1
 				? 'There are no commits in this repository.'
@@ -628,6 +662,137 @@ class GitGraphityView {
 		return this.gitBranches;
 	}
 
+
+	/* Path Filter */
+
+	public getPathFilter(): GG.GitPathFilter | null {
+		return this.pathFilter;
+	}
+
+	/**
+	 * Filter the graph to the commits that change a file, a folder or the files matching a pattern.
+	 * @param filter The path filter, or NULL to show every commit.
+	 */
+	public setPathFilter(filter: GG.GitPathFilter | null) {
+		if (filter !== null && filter.kind !== 'file' && filter.follow) filter = { ...filter, follow: false };
+		this.pathFilter = filter;
+		this.maxCommits = this.config.initialLoadCommits;
+		this.clearCommits();
+		this.renderPathFilterBar();
+		this.findWidget.renderPlaceholder();
+		this.requestLoadRepoInfoAndCommits(true, true);
+	}
+
+	/**
+	 * Focus the omnibox with only path suggestions listed, to choose a file or folder to filter the graph to.
+	 */
+	public showPathPicker() {
+		this.findWidget.show(true, this.pathFilter !== null ? this.pathFilter.path : '');
+	}
+
+	/**
+	 * Open the Search history dialog for text typed in the omnibox.
+	 * @param query The text to search for.
+	 */
+	public searchAllHistory(query: string) {
+		window.dispatchEvent(new CustomEvent('git-graphity:search-history', { detail: { query: query } }));
+	}
+
+	public focusView() {
+		this.viewElem.focus();
+	}
+
+	public processLoadRepoPaths(msg: GG.ResponseLoadRepoPaths) {
+		this.findWidget.loadPaths(msg);
+	}
+
+	private observePathFilterBar() {
+		this.pathFilterElem.addEventListener('click', (e) => {
+			const target = <HTMLElement>e.target;
+			if (target.closest('.pathFilterPath') !== null) {
+				this.showPathPicker();
+			} else if (target.closest('.pathFilterClear') !== null) {
+				this.setPathFilter(null);
+				this.findWidget.show();
+			}
+		});
+		this.pathFilterElem.addEventListener('change', (e) => {
+			const target = <HTMLInputElement>e.target;
+			if (target.classList.contains('pathFilterFollowInput') && this.pathFilter !== null) {
+				this.setPathFilter({ ...this.pathFilter, follow: target.checked });
+				this.pathFilterElem.querySelector<HTMLInputElement>('.pathFilterFollowInput')?.focus();
+			}
+		});
+		this.pathFilterElem.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && this.pathFilter !== null) {
+				this.setPathFilter(null);
+				this.findWidget.show();
+				handledEvent(e);
+			}
+		});
+	}
+
+	/**
+	 * Render the row under the top bar that shows the graph's path filter.
+	 */
+	private renderPathFilterBar() {
+		const filter = this.pathFilter;
+		this.pathFilterElem.hidden = filter === null;
+		alterClass(document.body, 'pathFiltered', filter !== null);
+		if (filter === null) {
+			this.pathFilterElem.innerHTML = '';
+			delete this.pathFilterElem.dataset.filter;
+			return;
+		}
+
+		const key = JSON.stringify(filter);
+		if (this.pathFilterElem.dataset.filter !== key) {
+			// Only rebuilt when the filter changes, so focus stays on the Follow renames switch after using it
+			const parts = filter.kind === 'pattern' ? { dir: '', base: filter.path } : splitPath(filter.path);
+			const single = filter.kind === 'file';
+			const description = filter.kind === 'folder' ? 'Folder' : filter.kind === 'pattern' ? 'Files matching' : 'File';
+			this.pathFilterElem.innerHTML =
+				'<span class="pathFilterIcon" title="' + description + '" aria-hidden="true">' + (filter.kind === 'folder' ? SVG_ICONS.closedFolder : filter.kind === 'pattern' ? SVG_ICONS.filter : SVG_ICONS.file) + '</span>' +
+				'<button type="button" class="pathFilterPath" title="' + escapeHtml(filter.path) + ' (click to change)" aria-label="' + escapeHtml(description + ' ' + filter.path + ', change the filter') + '">' +
+				'<span class="pathFilterDir"><bdi>' + escapeHtml(parts.dir) + '</bdi></span><span class="pathFilterBase">' + escapeHtml(parts.base) + '</span></button>' +
+				'<label class="pathFilterFollow' + (single ? '' : ' disabled') + '" title="' + (single ? 'Include the file\'s history before it was renamed. Its commits are shown as one line.' : 'Only for a single file') + '">' +
+				'<input type="checkbox" class="pathFilterFollowInput" role="switch"' + (single && filter.follow ? ' checked' : '') + (single ? '' : ' disabled') + '><span class="pathFilterSwitch" aria-hidden="true"></span>Follow renames</label>' +
+				'<span class="pathFilterCount" role="status"></span>' +
+				'<button type="button" class="pathFilterClear" title="Clear filter (Escape)" aria-label="Clear filter">' + SVG_ICONS.close + '</button>';
+			this.pathFilterElem.dataset.filter = key;
+		}
+
+		let count = 'Loading…';
+		if (this.commitsLoaded) {
+			const loaded = this.fullCommits.filter((commit) => commit.hash !== UNCOMMITTED && commit.stash === null).length;
+			count = loaded + (this.moreCommitsAvailable ? '+' : '') + (loaded === 1 && !this.moreCommitsAvailable ? ' commit' : ' commits');
+		}
+		this.pathFilterElem.querySelector('.pathFilterCount')!.textContent = count;
+	}
+
+	/**
+	 * Explain an empty filtered graph, with ways to widen it.
+	 */
+	private renderPathFilterEmpty() {
+		const filter = this.pathFilter!;
+		const showingAll = this.currentBranches === null || (this.currentBranches.length === 1 && this.currentBranches[0] === SHOW_ALL_BRANCHES);
+		const what = filter.kind === 'pattern' ? 'files matching <code>' + escapeHtml(filter.path) + '</code>' : '<code>' + escapeHtml(filter.path) + '</code>';
+		this.tableElem.dataset.totalCommits = '0';
+		this.tableElem.innerHTML = '<div class="pathFilterEmpty" role="status"><p>No commits ' + (showingAll ? '' : 'on the shown branches ') + 'change ' + what + '.</p><p class="pathFilterEmptyActions">' +
+			(showingAll ? '' : '<button type="button" class="workflowButton" data-action="showAll">Show all branches</button>') +
+			'<button type="button" class="workflowButton" data-action="clear">Clear filter</button></p></div>';
+		this.footerElem.innerHTML = '';
+		this.tableElem.querySelector('[data-action=showAll]')?.addEventListener('click', () => {
+			this.currentBranches = [SHOW_ALL_BRANCHES];
+			this.branchDropdown.setOptions(this.getBranchOptions(true), this.currentBranches);
+			this.maxCommits = this.config.initialLoadCommits;
+			this.saveState();
+			this.clearCommits();
+			this.requestLoadRepoInfoAndCommits(true, true);
+		});
+		this.tableElem.querySelector('[data-action=clear]')!.addEventListener('click', () => this.setPathFilter(null));
+	}
+
 	public getBranchOptions(includeShowAll?: boolean): ReadonlyArray<DialogSelectInputOption> {
 		const options: DialogSelectInputOption[] = [];
 		if (this.historyReference) options.push({ name: 'History from ' + abbrevCommit(this.historyReference), value: this.historyReference });
@@ -722,7 +887,8 @@ class GitGraphityView {
 			commitOrdering: getCommitOrdering(repoState.commitOrdering),
 			remotes: this.gitRemotes,
 			hideRemotes: repoState.hideRemotes,
-			stashes: this.gitStashes
+			stashes: this.gitStashes,
+			pathFilter: this.pathFilter
 		});
 	}
 
@@ -834,6 +1000,7 @@ class GitGraphityView {
 			onlyFollowFirstParent: this.onlyFollowFirstParent,
 			expandedCommit: expandedCommit,
 			scrollTop: this.scrollTop,
+			pathFilter: this.pathFilter,
 			findWidget: this.findWidget.getState(),
 			settingsWidget: this.settingsWidget.getState()
 		});
@@ -914,6 +1081,10 @@ class GitGraphityView {
 	}
 
 	private renderTable() {
+		if (this.pathFilter !== null && this.commits.length === 0 && this.commitsLoaded) {
+			this.renderPathFilterEmpty();
+			return;
+		}
 		const colVisibility = this.getColumnVisibility();
 		const currentHash = this.commits.length > 0 && this.commits[0].hash === UNCOMMITTED ? UNCOMMITTED : this.commitHead;
 		if (this.tableCache === null || this.tableCache.commits !== this.commits) {
@@ -1057,6 +1228,7 @@ class GitGraphityView {
 	public renderRefreshButton() {
 		const enabled = !this.currentRepoRefreshState.inProgress;
 		this.refreshBtnElem.title = enabled ? 'Refresh' : 'Refreshing';
+		this.refreshBtnElem.setAttribute('aria-label', this.refreshBtnElem.title);
 		this.refreshBtnElem.innerHTML = enabled ? SVG_ICONS.refresh : SVG_ICONS.loading;
 		alterClass(this.refreshBtnElem, CLASS_REFRESHING, !enabled);
 	}
@@ -2099,8 +2271,9 @@ class GitGraphityView {
 		const index = this.getCommitId(hash);
 		if (index === null) return;
 		const expansion = this.expandedCommit && !this.isCdvDocked() && index > this.expandedCommit.index ? this.gitRepos[this.currentRepo].cdvHeight : 0;
-		const top = this.controlsElem.clientHeight + 31 + index * 24 + expansion;
-		if (alwaysCenterCommit || top < this.viewElem.scrollTop || top + 24 > this.viewElem.scrollTop + this.viewElem.clientHeight) {
+		const controlsHeight = this.getControlsHeight(), top = controlsHeight + 31 + index * 24 + expansion;
+		// Rows that scroll under the top bar are out of view
+		if (alwaysCenterCommit || top < this.viewElem.scrollTop + controlsHeight + 1 || top + 24 > this.viewElem.scrollTop + this.viewElem.clientHeight) {
 			this.viewElem.scrollTop = Math.max(0, top + 12 - this.viewElem.clientHeight / 2);
 		}
 		this.updateViewport();
@@ -2275,7 +2448,7 @@ class GitGraphityView {
 						this.refresh(true, true);
 						handledEvent(e);
 					} else if (key === keybindings.find) {
-						this.findWidget.show(true);
+						this.findWidget.show();
 						handledEvent(e);
 					} else if (key === keybindings.scrollToHead && this.commitHead !== null) {
 						this.scrollToCommit(this.commitHead, true, true);
@@ -2815,24 +2988,24 @@ class GitGraphityView {
 
 		if (!refresh) {
 			if (isDocked) {
-				let elemTop = this.controlsElem.clientHeight + expandedCommit.commitElem.offsetTop;
-				if (elemTop - 8 < this.viewElem.scrollTop) {
-					// Commit is above what is visible on screen
-					this.viewElem.scroll(0, elemTop - 8);
+				const controlsHeight = this.getControlsHeight(), elemTop = controlsHeight + expandedCommit.commitElem.offsetTop;
+				if (elemTop - 8 - controlsHeight < this.viewElem.scrollTop) {
+					// Commit is above what is visible on screen, or under the top bar
+					this.viewElem.scroll(0, elemTop - 8 - controlsHeight);
 				} else if (elemTop - this.viewElem.clientHeight + 32 > this.viewElem.scrollTop) {
 					// Commit is below what is visible on screen
 					this.viewElem.scroll(0, elemTop - this.viewElem.clientHeight + 32);
 				}
 			} else {
-				let elemTop = this.controlsElem.clientHeight + elem.offsetTop, cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
+				const controlsHeight = this.getControlsHeight(), elemTop = controlsHeight + elem.offsetTop, cdvHeight = this.gitRepos[this.currentRepo].cdvHeight;
 				if (this.config.commitDetailsView.autoCenter) {
 					// Center Commit Detail View setting is enabled
 					// elemTop - commit height [24px] + (commit details view height + commit height [24px]) / 2 - (view height) / 2
 					this.viewElem.scroll(0, elemTop - 12 + (cdvHeight - this.viewElem.clientHeight) / 2);
-				} else if (elemTop - 32 < this.viewElem.scrollTop) {
-					// Commit Detail View is opening above what is visible on screen
-					// elemTop - commit height [24px] - desired gap from top [8px] < view scroll offset
-					this.viewElem.scroll(0, elemTop - 32);
+				} else if (elemTop - 32 - controlsHeight < this.viewElem.scrollTop) {
+					// Commit Detail View is opening above what is visible on screen, or under the top bar
+					// elemTop - commit height [24px] - desired gap from top [8px] - top bar height < view scroll offset
+					this.viewElem.scroll(0, elemTop - 32 - controlsHeight);
 				} else if (elemTop + cdvHeight - this.viewElem.clientHeight + 8 > this.viewElem.scrollTop) {
 					// Commit Detail View is opening below what is visible on screen
 					// elemTop + commit details view height + desired gap from bottom [8px] - view height > view scroll offset
@@ -3305,7 +3478,7 @@ class GitGraphityView {
 
 			contextMenu.show([
 				[
-					{ title: 'View File History across Renames', visible: true, onClick: () => window.dispatchEvent(new CustomEvent('git-graphity:file-history', { detail: { file: file.type === GG.GitFileStatus.Deleted ? file.oldFilePath : file.newFilePath, reference: isUncommitted ? 'HEAD' : commitOrder.to } })) },
+					{ title: 'View File History across Renames', visible: true, onClick: () => window.dispatchEvent(new CustomEvent('git-graphity:file-history', { detail: { file: file.type === GG.GitFileStatus.Deleted ? file.oldFilePath : file.newFilePath } })) },
 					{
 						title: 'View Diff',
 						visible: visibility.viewDiff && diffPossible,
@@ -3569,6 +3742,9 @@ window.addEventListener('load', () => {
 				break;
 			case 'loadConfig':
 				gitGraphity.processLoadConfig(msg);
+				break;
+			case 'loadRepoPaths':
+				gitGraphity.processLoadRepoPaths(msg);
 				break;
 			case 'loadRepoInfo':
 				gitGraphity.processLoadRepoInfoResponse(msg);

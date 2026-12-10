@@ -2190,12 +2190,13 @@ describe('GitGraphityView', () => {
 					commitOrdering: CommitOrdering.Date,
 					remotes: ['origin', 'upstream'],
 					hideRemotes: ['upstream'],
-					stashes: []
+					stashes: [],
+					pathFilter: null
 				});
 
 				// Assert
 				await waitForExpect(() => {
-					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, true, false, false, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], []);
+					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, true, false, false, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], [], null);
 					expect(messages).toStrictEqual([
 						{
 							command: 'loadCommits',
@@ -2231,12 +2232,13 @@ describe('GitGraphityView', () => {
 					commitOrdering: CommitOrdering.Date,
 					remotes: ['origin', 'upstream'],
 					hideRemotes: ['upstream'],
-					stashes: []
+					stashes: [],
+					pathFilter: null
 				});
 
 				// Assert
 				await waitForExpect(() => {
-					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, true, false, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], []);
+					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, true, false, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], [], null);
 					expect(messages).toStrictEqual([
 						{
 							command: 'loadCommits',
@@ -2272,12 +2274,13 @@ describe('GitGraphityView', () => {
 					commitOrdering: CommitOrdering.Date,
 					remotes: ['origin', 'upstream'],
 					hideRemotes: ['upstream'],
-					stashes: []
+					stashes: [],
+					pathFilter: null
 				});
 
 				// Assert
 				await waitForExpect(() => {
-					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, false, true, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], []);
+					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, false, true, false, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], [], null);
 					expect(messages).toStrictEqual([
 						{
 							command: 'loadCommits',
@@ -2313,12 +2316,13 @@ describe('GitGraphityView', () => {
 					commitOrdering: CommitOrdering.Date,
 					remotes: ['origin', 'upstream'],
 					hideRemotes: ['upstream'],
-					stashes: []
+					stashes: [],
+					pathFilter: null
 				});
 
 				// Assert
 				await waitForExpect(() => {
-					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, false, false, true, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], []);
+					expect(spyOnGetCommits).toHaveBeenCalledWith('/path/to/repo', null, 300, false, false, false, true, CommitOrdering.Date, ['origin', 'upstream'], ['upstream'], [], null);
 					expect(messages).toStrictEqual([
 						{
 							command: 'loadCommits',
@@ -2563,6 +2567,70 @@ describe('GitGraphityView', () => {
 						}
 					]);
 				});
+			});
+		});
+
+		describe('loadRepoPaths', () => {
+			it('Should get the repository\'s paths for the omnibox\'s suggestions', async () => {
+				// Setup
+				const spyOnGetTrackedFiles = jest.spyOn(dataSource, 'getTrackedFiles');
+				spyOnGetTrackedFiles.mockResolvedValueOnce({ files: ['src/file.ts'], error: null });
+				const spyOnGetHistoryOnlyPaths = jest.spyOn(dataSource, 'getHistoryOnlyPaths');
+				spyOnGetHistoryOnlyPaths.mockResolvedValueOnce(['src/old.ts']);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'loadRepoPaths',
+					repo: '/path/to/repo'
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnGetTrackedFiles).toHaveBeenCalledWith('/path/to/repo');
+					expect(spyOnGetHistoryOnlyPaths).toHaveBeenCalledWith('/path/to/repo', ['src/file.ts']);
+					expect(messages).toStrictEqual([
+						{
+							command: 'loadRepoPaths',
+							repo: '/path/to/repo',
+							files: ['src/file.ts'],
+							historyOnly: null,
+							error: null
+						},
+						{
+							command: 'loadRepoPaths',
+							repo: '/path/to/repo',
+							files: null,
+							historyOnly: ['src/old.ts'],
+							error: null
+						}
+					]);
+				});
+			});
+
+			it('Should not search history when the files can\'t be listed', async () => {
+				// Setup
+				jest.spyOn(dataSource, 'getTrackedFiles').mockResolvedValueOnce({ files: [], error: 'error message' });
+				const spyOnGetHistoryOnlyPaths = jest.spyOn(dataSource, 'getHistoryOnlyPaths');
+
+				// Run
+				onDidReceiveMessage({
+					command: 'loadRepoPaths',
+					repo: '/path/to/repo'
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(messages).toStrictEqual([
+						{
+							command: 'loadRepoPaths',
+							repo: '/path/to/repo',
+							files: [],
+							historyOnly: null,
+							error: 'error message'
+						}
+					]);
+				});
+				expect(spyOnGetHistoryOnlyPaths).not.toHaveBeenCalled();
 			});
 		});
 

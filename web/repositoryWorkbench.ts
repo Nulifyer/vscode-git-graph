@@ -14,20 +14,19 @@ class RepositoryWorkbench {
 		toolbar.setAttribute('role', 'toolbar');
 		toolbar.setAttribute('aria-label', 'Graph actions');
 		const controls = document.getElementById('controls')!;
-		for (const id of ['findBtn', 'terminalBtn', 'settingsBtn', 'fetchBtn', 'refreshBtn']) toolbar.append(document.getElementById(id)!);
-		const search = this.iconButton('Search history', SVG_ICONS.history, () => this.search()); search.id = 'historySearchBtn';
+		const separator = document.createElement('span'); separator.className = 'workflowSeparator'; separator.setAttribute('role', 'separator');
+		toolbar.append(document.getElementById('fetchBtn')!, document.getElementById('refreshBtn')!, separator, document.getElementById('terminalBtn')!, document.getElementById('settingsBtn')!);
 		const more = this.iconButton('More actions', SVG_ICONS.ellipsis, () => {}); more.id = 'workflowMoreBtn';
 		more.setAttribute('aria-haspopup', 'menu');
 		more.addEventListener('click', event => {
 			event.stopPropagation();
 			const bounds = more.getBoundingClientRect();
 			contextMenu.show([
-				[{ title: 'Compare…', visible: true, onClick: () => this.view.openCompare('HEAD', UNCOMMITTED, 'left') }, { title: 'File history…', visible: true, onClick: () => this.search(true) }, { title: 'Worktrees…', visible: true, onClick: () => { this.worktrees().catch(error => this.error(error)); } }, { title: 'Visual rebase…', visible: true, onClick: () => this.rebase() }],
+				[{ title: 'Compare…', visible: true, onClick: () => this.view.openCompare('HEAD', UNCOMMITTED, 'left') }, { title: 'File history…', visible: true, onClick: () => this.view.showPathPicker() }, { title: 'Search history…', visible: true, onClick: () => this.search() }, { title: 'Worktrees…', visible: true, onClick: () => { this.worktrees().catch(error => this.error(error)); } }, { title: 'Visual rebase…', visible: true, onClick: () => this.rebase() }],
 				[{ title: 'Layout…', visible: true, onClick: () => this.layout() }, { title: 'Highlight selected ancestry', visible: true, onClick: () => this.view.highlightPath(this.view.getSelectedHash()) }, { title: 'Clear path highlight', visible: this.view.isPathHighlighted(), onClick: () => this.view.highlightPath(null) }],
 				[{ title: 'Operation status', visible: true, onClick: () => this.sync() }]
 			], false, null, new MouseEvent('contextmenu', { clientX: bounds.right, clientY: bounds.bottom }), document.getElementById('view')!, () => more.focus(), 'workflowMenu');
 		});
-		toolbar.insertBefore(search, toolbar.firstChild);
 		toolbar.append(more); controls.append(toolbar);
 		this.banner = document.createElement('div');
 		this.banner.className = 'operationBanner';
@@ -35,9 +34,10 @@ class RepositoryWorkbench {
 		this.banner.hidden = true;
 		document.getElementById('controls')!.append(this.banner);
 		window.addEventListener('git-graphity:file-history', event => {
-			const detail = (event as CustomEvent<{ file: string; reference: string }>).detail;
-			this.search(true, detail.file, detail.reference);
+			const detail = (event as CustomEvent<{ file: string }>).detail;
+			this.view.setPathFilter({ path: detail.file, kind: 'file', follow: true });
 		});
+		window.addEventListener('git-graphity:search-history', event => this.search((event as CustomEvent<{ query: string }>).detail.query));
 		setInterval(() => { if (!document.hidden) this.sync(); }, 5000);
 	}
 
@@ -117,13 +117,11 @@ class RepositoryWorkbench {
 
 	private value(parent: HTMLElement, name: string) { return (parent.querySelector('[name="' + name + '"]') as HTMLInputElement).value; }
 
-	private search(follow = false, file = '', reference = 'HEAD') {
-		const { modal, body, status } = this.dialog(follow ? 'File history' : 'Search history', 'search', follow ? 'Follow a file across renames.' : 'Search commits across the repository.');
+	private search(query = '') {
+		const { modal, body, status } = this.dialog('Search history', 'search', 'Search commits across the repository.');
 		const form = document.createElement('form'); form.className = 'historySearchForm';
-		form.innerHTML = '<div class="searchQueryRow"><label>Commit message or hash<input name="query" placeholder="Commit message or hash…" autocomplete="off"></label><label>Match<select name="mode"><option value="fuzzy">Fuzzy (fzf)</option><option value="exact">Exact text</option><option value="regex">Regular expression</option></select></label><button type="submit" class="workflowButton primary">Search</button></div><details class="searchFilters"><summary>Filter commits</summary><div class="workflowFields"><label>Author<input name="author"></label><label>Since<input name="since" type="date"></label><label>Until<input name="until" type="date"></label><label>File path<input name="file" placeholder="Repository-relative path"></label>' + (follow ? '<label>From branch, tag or commit<input name="reference" value="HEAD"></label>' : '') + '</div></details>';
-		(form.querySelector('[name=file]') as HTMLInputElement).value = file;
-		if (follow) { (form.querySelector('details') as HTMLDetailsElement).open = true; (form.querySelector('[name=file]') as HTMLInputElement).required = true; }
-		if (follow) (form.querySelector('[name=reference]') as HTMLInputElement).value = reference;
+		form.innerHTML = '<div class="searchQueryRow"><label>Commit message or hash<input name="query" placeholder="Commit message or hash…" autocomplete="off"></label><label>Match<select name="mode"><option value="fuzzy">Fuzzy (fzf)</option><option value="exact">Exact text</option><option value="regex">Regular expression</option></select></label><button type="submit" class="workflowButton primary">Search</button></div><details class="searchFilters"><summary>Filter commits</summary><div class="workflowFields"><label>Author<input name="author"></label><label>Since<input name="since" type="date"></label><label>Until<input name="until" type="date"></label><label>File path<input name="file" placeholder="Repository-relative path"></label></div></details>';
+		(form.querySelector('[name=query]') as HTMLInputElement).value = query;
 		const hint = document.createElement('p'); hint.className = 'workflowHint'; hint.textContent = 'Fuzzy matching by default. Use \'exact, ^prefix or !exclude to narrow results.';
 
 		const results = document.createElement('div'); results.className = 'historyResults';
@@ -131,7 +129,7 @@ class RepositoryWorkbench {
 		const load = async () => {
 			const current = ++generation;
 			status.removeAttribute('data-kind'); status.textContent = 'Searching…';
-			const result = await this.request({ kind: 'search', query: this.value(form, 'query'), mode: this.value(form, 'mode') as 'fuzzy' | 'exact' | 'regex', author: this.value(form, 'author'), since: this.value(form, 'since'), until: this.value(form, 'until'), file: this.value(form, 'file'), follow, reference: follow ? this.value(form, 'reference') : undefined, offset });
+			const result = await this.request({ kind: 'search', query: this.value(form, 'query'), mode: this.value(form, 'mode') as 'fuzzy' | 'exact' | 'regex', author: this.value(form, 'author'), since: this.value(form, 'since'), until: this.value(form, 'until'), file: this.value(form, 'file'), follow: false, offset });
 			if (this.modal !== modal || current !== generation || result.kind !== 'history') return;
 			results.replaceChildren();
 			status.textContent = result.entries.length ? 'Results ' + (offset + 1) + '–' + (offset + result.entries.length) : 'No matching commits';
@@ -172,7 +170,7 @@ class RepositoryWorkbench {
 			buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))].focus(); event.preventDefault();
 		});
 		body.append(form, hint, results);
-		if (follow && file) load().catch(error => this.error(error));
+		if (query !== '') load().catch(error => this.error(error));
 	}
 
 	private layout() {

@@ -73,7 +73,7 @@ describe('CommandManager', () => {
 
 	it('Should construct a CommandManager, and be disposed', () => {
 		// Assert
-		expect(commandManager['disposables']).toHaveLength(12);
+		expect(commandManager['disposables']).toHaveLength(13);
 		expect(commandManager['gitExecutable']).toStrictEqual({
 			path: '/path/to/git',
 			version: '2.25.0'
@@ -233,6 +233,91 @@ describe('CommandManager', () => {
 			await waitForExpect(() => {
 				expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graphity.view');
 				expect(spyOnGitGraphityViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, { repo: '/path/to/workspace-folder' });
+			});
+		});
+	});
+
+	describe('git-graphity.showInGitGraphity', () => {
+		it('Should open the Git Graphity View filtered to a file', async () => {
+			// Setup
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReturnValueOnce('/path/to/workspace-folder/repo');
+			vscode.workspace.fs.stat.mockResolvedValueOnce({ type: vscode.FileType.File });
+
+			// Run
+			vscode.commands.executeCommand('git-graphity.showInGitGraphity', vscode.Uri.file('/path/to/workspace-folder/repo/src/file.ts'));
+
+			// Assert
+			await waitForExpect(() => {
+				expect(spyOnGitGraphityViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, {
+					repo: '/path/to/workspace-folder/repo',
+					pathFilter: { path: 'src/file.ts', kind: 'file', follow: false }
+				});
+			});
+		});
+
+		it('Should open the Git Graphity View filtered to a folder', async () => {
+			// Setup
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReturnValueOnce('/path/to/workspace-folder/repo');
+			vscode.workspace.fs.stat.mockResolvedValueOnce({ type: vscode.FileType.Directory });
+
+			// Run
+			vscode.commands.executeCommand('git-graphity.showInGitGraphity', vscode.Uri.file('/path/to/workspace-folder/repo/src'));
+
+			// Assert
+			await waitForExpect(() => {
+				expect(spyOnGitGraphityViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, {
+					repo: '/path/to/workspace-folder/repo',
+					pathFilter: { path: 'src', kind: 'folder', follow: false }
+				});
+			});
+		});
+
+		it('Should open the Git Graphity View unfiltered for a repository\'s root folder', async () => {
+			// Setup
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReturnValue(null);
+			jest.spyOn(utils, 'resolveToSymbolicPath').mockResolvedValueOnce('/path/to/workspace-folder/repo');
+			spyOnGetKnownRepo.mockResolvedValue('/path/to/workspace-folder/repo');
+
+			// Run
+			vscode.commands.executeCommand('git-graphity.showInGitGraphity', vscode.Uri.file('/path/to/workspace-folder/repo'));
+
+			// Assert
+			await waitForExpect(() => {
+				expect(spyOnGitGraphityViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, { repo: '/path/to/workspace-folder/repo' });
+			});
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReset();
+			spyOnGetKnownRepo.mockReset();
+		});
+
+		it('Should show an error message for a file outside the known repositories', async () => {
+			// Setup
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReturnValue(null);
+			jest.spyOn(utils, 'resolveToSymbolicPath').mockResolvedValueOnce('/path/to/elsewhere/file.ts');
+			spyOnGetKnownRepo.mockResolvedValueOnce(null);
+			vscode.window.showErrorMessage.mockResolvedValueOnce(null);
+
+			// Run
+			vscode.commands.executeCommand('git-graphity.showInGitGraphity', vscode.Uri.file('/path/to/elsewhere/file.ts'));
+
+			// Assert
+			await waitForExpect(() => {
+				expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('"/path/to/elsewhere/file.ts" isn\'t in a repository that Git Graphity knows about.');
+			});
+			expect(spyOnGitGraphityViewCreateOrShow).not.toHaveBeenCalled();
+			jest.spyOn(repoManager, 'getRepoContainingFile').mockReset();
+		});
+
+		it('Should show an error message when there is no file', async () => {
+			// Setup
+			vscode.window.activeTextEditor = undefined;
+			vscode.window.showErrorMessage.mockResolvedValueOnce(null);
+
+			// Run
+			vscode.commands.executeCommand('git-graphity.showInGitGraphity');
+
+			// Assert
+			await waitForExpect(() => {
+				expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Choose a file or folder to show in Git Graphity.');
 			});
 		});
 	});

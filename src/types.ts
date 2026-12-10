@@ -306,8 +306,18 @@ export type LoadGitGraphityViewTo = {
 		readonly commitHash: string,
 		readonly compareWithHash: string | null
 	},
-	readonly runCommandOnLoad?: 'fetch'
+	readonly runCommandOnLoad?: 'fetch',
+	readonly pathFilter?: GitPathFilter
 } | null;
+
+/** Limits the graph to the commits that change a file, a folder or the files matching a pattern. */
+export interface GitPathFilter {
+	/** Repository-relative path, or a Git pathspec pattern when `kind` is `'pattern'`. */
+	readonly path: string;
+	readonly kind: 'file' | 'folder' | 'pattern';
+	/** Follow a single file across renames (`git log --follow`). Ignored for folders and patterns. */
+	readonly follow: boolean;
+}
 
 export interface MuteCommitsConfig {
 	readonly commitsNotAncestorsOfHead: boolean;
@@ -916,6 +926,7 @@ export interface RequestLoadCommits extends RepoRequest {
 	readonly remotes: ReadonlyArray<string>;
 	readonly hideRemotes: ReadonlyArray<string>;
 	readonly stashes: ReadonlyArray<GitStash>;
+	readonly pathFilter: GitPathFilter | null;
 }
 export interface ResponseLoadCommits extends ResponseWithErrorInfo {
 	readonly command: 'loadCommits';
@@ -935,6 +946,18 @@ export interface ResponseLoadConfig extends ResponseWithErrorInfo {
 	readonly command: 'loadConfig';
 	readonly repo: string;
 	readonly config: GitRepoConfig | null;
+}
+
+export interface RequestLoadRepoPaths extends RepoRequest {
+	readonly command: 'loadRepoPaths';
+}
+export interface ResponseLoadRepoPaths extends ResponseWithErrorInfo {
+	readonly command: 'loadRepoPaths';
+	readonly repo: string;
+	/** Files tracked at HEAD, or NULL when they are unchanged since the previous message, which only adds the paths in history. */
+	readonly files: ReadonlyArray<string> | null;
+	/** Paths that were deleted or renamed away in recent history, and are not tracked at HEAD, or NULL while they are still being found. */
+	readonly historyOnly: ReadonlyArray<string> | null;
 }
 
 export interface RequestLoadRepoInfo extends RepoRequest {
@@ -1297,6 +1320,7 @@ export type RequestMessage = RequestRepositoryTool |
 	| RequestLoadCommits
 	| RequestLoadConfig
 	| RequestLoadRepoInfo
+	| RequestLoadRepoPaths
 	| RequestLoadRepos
 	| RequestMerge
 	| RequestOpenCompare
@@ -1361,6 +1385,7 @@ export type ResponseMessage = ResponseRepositoryTool |
 	| ResponseLoadCommits
 	| ResponseLoadConfig
 	| ResponseLoadRepoInfo
+	| ResponseLoadRepoPaths
 	| ResponseLoadRepos
 	| ResponseMerge
 	| ResponseOpenExtensionSettings
