@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.35.0 - 2026-12-10
+
+- Add a Compare view that shows two branches, tags, commits or the working tree side by side as aligned folder trees, with the selected file's text below. Show only the differences or every file, filter files by name, and swap the sides.
+- When the two sides have diverged, choose between everything that differs and only the changes made on the right side since it branched from the left.
+- Color file text the way the editor does, with the same grammars, semantic highlighting and bracket pair colors. The view follows the editor's theme, font, line height and tab size, and cuts lines longer than `editor.stopRenderingLineAfter` with a button that shows the whole line.
+- Move between changes with the change map, the arrow buttons or F7, ignore whitespace changes, and open a file in VS Code's diff editor. The view refreshes when files in the working tree change.
+- Open it with **Git Graphity: Compare Branches, Tags or Commits...**, **Compare…** in the toolbar's overflow menu, or **Compare with Current Branch**, **Compare with Working Tree** and **Compare with…** on commits, branches and tags. Ctrl/Cmd+click on a second commit now opens the two commits in the Compare view, older on the left, instead of comparing them in the commit details.
+
 ## 1.34.0 - 2026-12-04
 
 - Take graph colors from the active theme in a fixed order: the theme's current branch color, then blue, yellow, green, red, magenta, cyan and orange. Colors are adjusted to stay visible on the editor background, and no colors brighter than the theme's own are added.
