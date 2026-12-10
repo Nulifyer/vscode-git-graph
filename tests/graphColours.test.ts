@@ -243,6 +243,16 @@ describe('Lane colour assignment', () => {
 		}
 	});
 
+	it('counts lanes exactly two columns apart as neighbours, wherever the columns fall', () => {
+		const request = unnamed(2.5, 10, 50);
+		expect(assignLaneColours([lane('pinned', 0, 100, { fixed: 6, columns: [4.5] }), request], muted)).toStrictEqual([6, 2]);
+		expect(assignLaneColours([lane('pinned', 0, 100, { fixed: 6, columns: [0.5] }), request], muted)).toStrictEqual([6, 2]);
+		expect(assignLaneColours([lane('pinned', 0, 100, { fixed: 6, columns: [4.6] }), request], muted)).toStrictEqual([6, 1]);
+		expect(assignLaneColours([lane('pinned', 0, 100, { fixed: 6, columns: [0.4] }), request], muted)).toStrictEqual([6, 1]);
+		// A lane without columns is never beside another
+		expect(assignLaneColours([lane('pinned', 0, 100, { fixed: 6 }), request], muted)).toStrictEqual([6, 1]);
+	});
+
 	it('follows a lane that changes column', () => {
 		// The pinned lane starts five columns away, and moves beside the other lane on its third row
 		const pinned = lane('pinned', 0, 100, { fixed: 6, columns: [7, 7, 3] });

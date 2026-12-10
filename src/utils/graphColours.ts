@@ -274,21 +274,47 @@ export function assignLaneColours(lanes: readonly LaneColourRequest[], palette: 
 
 	// Pinned lanes, then the default branch that a remote identifies, then branches with a conventional name, are coloured before others
 	const rank = (lane: LaneColourRequest) => lane.fixed !== undefined ? 3 : lane.trunk;
-	const rowLanes: number[][] = []; // The coloured lanes on each row
 	const columnAt = (lane: LaneColourRequest, row: number) => lane.columns !== undefined && lane.columns.length > 0 ? lane.columns[Math.min(row - lane.start, lane.columns.length - 1)] : NaN;
+
+	// A graph can have tens of lanes side by side over thousands of rows, so each row keeps the colours of its coloured lanes as bits,
+	// and its coloured lanes by whole column, instead of a list of lanes that every lane sharing the row would read in full.
+	const rows = lanes.reduce((last, lane) => Math.max(last, lane.end + 1), 0), words = Math.ceil(count / 32);
+	const rowColours = new Uint32Array(rows * words), rowReserved = new Uint32Array(rows * words);
+	const rowColumns: (Map<number, number[]> | undefined)[] = new Array(rows);
 	const colourLane = (i: number, colour: number) => {
 		colours[i] = colour;
-		for (let row = lanes[i].start; row <= lanes[i].end; row++) (rowLanes[row] ??= []).push(i);
+		const lane = lanes[i], reserves = rank(lane) > 0, word = colour >> 5, bit = 1 << (colour & 31);
+		for (let row = Math.max(lane.start, 0); row <= lane.end; row++) {
+			rowColours[row * words + word] |= bit;
+			if (reserves) rowReserved[row * words + word] |= bit;
+			const column = columnAt(lane, row);
+			if (Number.isFinite(column)) {
+				const columns = rowColumns[row] ??= new Map<number, number[]>(), key = Math.floor(column), list = columns.get(key);
+				if (list) list.push(i); else columns.set(key, [i]);
+			}
+		}
 	};
 	/** Find the colours of the coloured lanes that share rows with a lane, of those that are pinned or a default branch, and of those drawn beside it. */
 	const survey = (lane: LaneColourRequest) => {
-		const taken = new Set<number>(), reserved = new Set<number>(), beside = new Set<number>();
-		for (let row = lane.start; row <= lane.end; row++) {
-			for (const other of rowLanes[row] ?? []) {
-				taken.add(colours[other]);
-				if (rank(lanes[other]) > 0) reserved.add(colours[other]);
-				if (Math.abs(columnAt(lane, row) - columnAt(lanes[other], row)) <= NEIGHBOUR_COLUMNS) beside.add(colours[other]);
+		const takenBits = new Uint32Array(words), reservedBits = new Uint32Array(words), beside = new Set<number>();
+		for (let row = Math.max(lane.start, 0); row <= lane.end && row < rows; row++) {
+			for (let word = 0; word < words; word++) {
+				takenBits[word] |= rowColours[row * words + word];
+				reservedBits[word] |= rowReserved[row * words + word];
 			}
+			const column = columnAt(lane, row), columns = rowColumns[row];
+			if (columns === undefined || !Number.isFinite(column)) continue;
+			// A lane within NEIGHBOUR_COLUMNS of this column is in one of the whole columns around it
+			for (let key = Math.floor(column - NEIGHBOUR_COLUMNS); key <= Math.floor(column + NEIGHBOUR_COLUMNS); key++) {
+				for (const other of columns.get(key) ?? []) {
+					if (Math.abs(column - columnAt(lanes[other], row)) <= NEIGHBOUR_COLUMNS) beside.add(colours[other]);
+				}
+			}
+		}
+		const taken = new Set<number>(), reserved = new Set<number>();
+		for (let colour = 0; colour < count; colour++) {
+			if (takenBits[colour >> 5] & (1 << (colour & 31))) taken.add(colour);
+			if (reservedBits[colour >> 5] & (1 << (colour & 31))) reserved.add(colour);
 		}
 		return { taken, reserved, beside };
 	};
