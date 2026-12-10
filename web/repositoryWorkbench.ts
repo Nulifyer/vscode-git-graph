@@ -23,8 +23,8 @@ class RepositoryWorkbench {
 			const bounds = more.getBoundingClientRect();
 			contextMenu.show([
 				[{ title: 'Compare…', visible: true, onClick: () => this.view.openCompare('HEAD', UNCOMMITTED, 'left') }, { title: 'File history…', visible: true, onClick: () => this.view.showPathPicker() }, { title: 'Search history…', visible: true, onClick: () => this.search() }, { title: 'Worktrees…', visible: true, onClick: () => { this.worktrees().catch(error => this.error(error)); } }, { title: 'Visual rebase…', visible: true, onClick: () => this.rebase() }],
-				[{ title: 'Layout…', visible: true, onClick: () => this.layout() }, { title: 'Highlight selected ancestry', visible: true, onClick: () => this.view.highlightPath(this.view.getSelectedHash()) }, { title: 'Clear path highlight', visible: this.view.isPathHighlighted(), onClick: () => this.view.highlightPath(null) }],
-				[{ title: 'Operation status', visible: true, onClick: () => this.sync() }]
+				[{ title: 'Layout…', visible: true, onClick: () => this.layout() }, { title: 'Highlight selected ancestry', visible: this.view.getSelectedHash() !== null, onClick: () => this.view.highlightPath(this.view.getSelectedHash()) }, { title: 'Clear path highlight', visible: this.view.isPathHighlighted(), onClick: () => this.view.highlightPath(null) }],
+				[{ title: 'Operation status', visible: true, onClick: () => this.sync(true) }]
 			], false, null, new MouseEvent('contextmenu', { clientX: bounds.right, clientY: bounds.bottom }), document.getElementById('view')!, () => more.focus(), 'workflowMenu');
 		});
 		toolbar.append(more); controls.append(toolbar);
@@ -266,11 +266,22 @@ class RepositoryWorkbench {
 		});
 	}
 
-	public sync() {
-		const repo = this.view.getCurrentRepository(); if (!repo || this.syncing) return;
+	/**
+	 * Check for a merge, rebase, cherry-pick or revert in progress, and show it in the banner.
+	 * @param asked Was the check asked for, so the banner also says when nothing is in progress. The next automatic check hides that.
+	 */
+	public sync(asked = false) {
+		const repo = this.view.getCurrentRepository(); if (!repo || (this.syncing && !asked)) return;
 		this.syncing = true;
 		if (this.lastRepo !== repo) { this.lastRepo = repo; this.modal?.close(); }
-		this.request({ kind: 'operation' }).then(result => { if (repo === this.view.getCurrentRepository() && result.kind === 'operation') this.showOperation(result.state); }).catch(error => this.error(error)).finally(() => { this.syncing = false; });
+		this.request({ kind: 'operation' }).then(result => {
+			if (repo !== this.view.getCurrentRepository() || result.kind !== 'operation') return;
+			this.showOperation(result.state);
+			if (asked && this.banner.hidden) {
+				this.banner.textContent = 'No merge, rebase, cherry-pick or revert is in progress.';
+				this.banner.hidden = false;
+			}
+		}).catch(error => this.error(error)).finally(() => { this.syncing = false; });
 	}
 
 	private showOperation(state: GG.OperationState) {

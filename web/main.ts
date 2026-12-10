@@ -596,7 +596,8 @@ class GitGraphityView {
 
 	/* Getters */
 
-	public getSelectedHash() { return this.expandedCommit?.commitHash ?? this.commitHead; }
+	/** The commit whose details are open, or NULL when none is. */
+	public getSelectedHash() { return this.expandedCommit?.commitHash ?? null; }
 
 	public getTableElement() { return this.tableElem; }
 
