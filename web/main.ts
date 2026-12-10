@@ -2451,11 +2451,9 @@ class GitGraphityView {
 					if (this.expandedCommit.commitHash === commit.hash) {
 						this.closeCommitDetails(true);
 					} else if ((<MouseEvent>e).ctrlKey || (<MouseEvent>e).metaKey) {
-						if (this.expandedCommit.compareWithHash === commit.hash) {
-							this.closeCommitComparison(true);
-						} else if (this.expandedCommit.commitElem !== null) {
-							this.loadCommitComparison(this.expandedCommit.commitElem, eventElem);
-						}
+						// Ctrl+click a second commit to compare the two, older on the left
+						const order = this.getCommitOrder(this.expandedCommit.commitHash, commit.hash);
+						this.openCompare(order.from, order.to);
 					} else {
 						this.loadCommitDetails(eventElem);
 					}
@@ -2543,6 +2541,7 @@ class GitGraphityView {
 						actions = this.getRemoteBranchContextMenuActions(remote, target);
 					}
 				}
+				if (!eventElem.classList.contains(CLASS_REF_STASH)) actions = this.withCompareActions(actions, target.ref, target.hash);
 
 				contextMenu.show(actions, false, target, <MouseEvent>e, this.viewElem);
 
@@ -2561,12 +2560,12 @@ class GitGraphityView {
 
 				let actions: ContextMenuActions;
 				if (commit.hash === UNCOMMITTED) {
-					actions = this.getUncommittedChangesContextMenuActions(target);
+					actions = this.withCompareActions(this.getUncommittedChangesContextMenuActions(target), UNCOMMITTED, UNCOMMITTED);
 				} else if (commit.stash !== null) {
 					target.ref = commit.stash.selector;
 					actions = this.getStashContextMenuActions(<RefTarget>target);
 				} else {
-					actions = this.getCommitContextMenuActions(target);
+					actions = this.withCompareActions(this.getCommitContextMenuActions(target), commit.hash, commit.hash);
 				}
 
 				contextMenu.show(actions, false, target, <MouseEvent>e, this.viewElem);
@@ -3067,6 +3066,38 @@ class GitGraphityView {
 
 	public isCdvOpen(commitHash: string, compareWithHash: string | null) {
 		return this.expandedCommit !== null && this.expandedCommit.commitHash === commitHash && this.expandedCommit.compareWithHash === compareWithHash;
+	}
+
+	/**
+	 * Open the Compare view.
+	 * @param left A branch, tag, commit hash, or UNCOMMITTED for the working tree.
+	 * @param right A branch, tag, commit hash, or UNCOMMITTED for the working tree.
+	 * @param pick Open this side's picker, so the person can choose it.
+	 */
+	public openCompare(left: string, right: string, pick: 'left' | 'right' | null = null) {
+		if (!this.currentRepo) return;
+		sendMessage({ command: 'openCompare', repo: this.currentRepo, left, right, pick });
+	}
+
+	/** Add the compare actions to a context menu, as the group before its last (copy) group. */
+	private withCompareActions(actions: ContextMenuActions, rev: string, hash: string): ContextMenuActions {
+		const current = this.gitBranchHead;
+		const group: ContextMenuAction[] = rev === UNCOMMITTED ? [
+			{ title: 'Compare with' + ELLIPSIS, visible: true, onClick: () => this.openCompare(current ?? 'HEAD', UNCOMMITTED, 'left') }
+		] : [
+			{ title: 'Compare with Current Branch', visible: current !== null && rev !== current, onClick: () => this.compareWithCurrentBranch(rev, hash, current!) },
+			{ title: 'Compare with Working Tree', visible: true, onClick: () => this.openCompare(rev, UNCOMMITTED) },
+			{ title: 'Compare with' + ELLIPSIS, visible: true, onClick: () => this.openCompare(rev, current ?? 'HEAD', 'right') }
+		];
+		return actions.length > 1 ? [...actions.slice(0, -1), group, actions[actions.length - 1]] : [...actions, group];
+	}
+
+	/** Puts the older of the two on the left, as a Ctrl+click comparison does, so the right side reads as the newer state. */
+	private compareWithCurrentBranch(rev: string, hash: string, current: string) {
+		const headIndex = this.commits.findIndex((commit) => commit.heads.includes(current));
+		const index = this.commitLookup[hash];
+		if (headIndex >= 0 && index !== undefined && index < headIndex) this.openCompare(current, rev);
+		else this.openCompare(rev, current);
 	}
 
 	private getCommitOrder(hash1: string, hash2: string) {

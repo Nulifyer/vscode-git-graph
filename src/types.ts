@@ -1245,6 +1245,15 @@ export interface ResponseViewFileAtRevision extends ResponseWithErrorInfo {
 	readonly command: 'viewFileAtRevision';
 }
 
+/** Open the Compare view for two sides: branches, tags, commits (hashes) or the working tree (UNCOMMITTED). */
+export interface RequestOpenCompare extends RepoRequest {
+	readonly command: 'openCompare';
+	readonly left: string;
+	readonly right: string;
+	/** Open this side's picker, so the person can choose it. */
+	readonly pick: 'left' | 'right' | null;
+}
+
 export interface RequestViewScm extends BaseMessage {
 	readonly command: 'viewScm';
 }
@@ -1290,6 +1299,7 @@ export type RequestMessage = RequestRepositoryTool |
 	| RequestLoadRepoInfo
 	| RequestLoadRepos
 	| RequestMerge
+	| RequestOpenCompare
 	| RequestOpenExtensionSettings
 	| RequestOpenExternalDirDiff
 	| RequestOpenExternalUrl

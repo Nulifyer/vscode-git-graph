@@ -6,6 +6,7 @@
 scripts/
 coverage/
 node_modules/*/*.md
+node_modules/vscode-textmate/release/wasm/**
 out/**/*.d.ts
 out/**/*.js.map
 out/*.d.ts

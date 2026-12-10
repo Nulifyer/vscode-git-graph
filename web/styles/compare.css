@@ -1,0 +1,211 @@
+/* Compare view. Colours come from the VS Code theme only. */
+
+:root {
+	--cmp-border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+	--cmp-input-border: var(--vscode-dropdown-border, var(--vscode-input-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.5))));
+	--cmp-muted: var(--vscode-descriptionForeground);
+	--cmp-hover: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+	--cmp-active: var(--vscode-inputOption-activeBackground, var(--vscode-list-activeSelectionBackground));
+	--cmp-active-border: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+	--cmp-focus: var(--vscode-focusBorder);
+	--cmp-added: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green));
+	--cmp-modified: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-charts-yellow));
+	--cmp-deleted: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red));
+	--cmp-renamed: var(--vscode-gitDecoration-renamedResourceForeground, var(--vscode-charts-blue));
+	--cmp-untracked: var(--vscode-gitDecoration-untrackedResourceForeground, var(--vscode-charts-green));
+	--cmp-ins-line: var(--vscode-diffEditor-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground));
+	--cmp-ins-text: var(--vscode-diffEditor-insertedTextBackground);
+	--cmp-del-line: var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground));
+	--cmp-del-text: var(--vscode-diffEditor-removedTextBackground);
+	--cmp-filler: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	--cmp-band: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-editor-background));
+	--cmp-current: color-mix(in srgb, var(--vscode-focusBorder) 30%, transparent);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+body { background: var(--vscode-editor-background); color: var(--vscode-foreground); font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui, sans-serif); }
+button { font: inherit; color: inherit; }
+/* --sbw is the file list's scrollbar; --reserve is the strip every row keeps free on the right, so the columns line up */
+#compare { --sbw: 10px; --reserve: 14px; display: flex; flex-direction: column; height: 100vh; }
+#compare.loading .treePane, .filePane.stale .codeWrap { opacity: 0.55; }
+
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+svg.i .f { fill: currentColor; stroke: none; }
+.spacer { flex: 1; }
+.ib { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer; }
+.ib.sm { width: 22px; height: 22px; }
+.ib:hover { background: var(--cmp-hover); }
+.ib[aria-pressed="true"] { background: var(--cmp-active); box-shadow: inset 0 0 0 1px var(--cmp-active-border); color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground)); }
+.ib[aria-disabled="true"] { opacity: 0.4; cursor: default; background: transparent; }
+:is(.ib, .side, .seg button, .btn, .textBtn, .sash, .code):focus-visible { outline: 1px solid var(--cmp-focus); outline-offset: -1px; }
+.btn { height: 26px; padding: 0 12px; border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; cursor: pointer; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+.btn:hover { background: var(--vscode-button-secondaryHoverBackground); }
+.textBtn { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: 3px; background: transparent; color: var(--vscode-textLink-foreground); cursor: pointer; }
+.textBtn:hover { background: var(--cmp-hover); }
+
+/* Toolbar */
+.cmpBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; min-height: 38px; padding: 6px 4px 6px 8px; border-bottom: 1px solid var(--cmp-border); }
+.seg { display: inline-flex; flex: none; height: 26px; max-width: 100%; border: 1px solid var(--cmp-input-border); border-radius: 3px; overflow: hidden; }
+.seg button { display: inline-block; padding: 0 10px; border: 0; background: transparent; cursor: pointer; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.seg button + button { border-left: 1px solid var(--cmp-input-border); }
+.seg button[aria-checked="true"] { background: var(--cmp-active); box-shadow: inset 0 0 0 1px var(--cmp-active-border); color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground)); }
+.seg button:hover:not([aria-checked="true"]) { background: var(--cmp-hover); }
+.seg .n { margin-left: 4px; color: var(--cmp-muted); font-variant-numeric: tabular-nums; }
+.seg button[aria-checked="true"] .n { color: inherit; }
+.modeNote { color: var(--cmp-muted); white-space: nowrap; }
+.filterField { display: flex; align-items: center; gap: 6px; flex: 0 1 220px; min-width: 120px; height: 26px; padding: 0 6px; border: 1px solid var(--vscode-input-border, var(--cmp-input-border)); border-radius: 2px; background: var(--vscode-input-background); color: var(--cmp-muted); }
+.filterField:focus-within { border-color: var(--cmp-focus); }
+.filterField input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--vscode-input-foreground); font: inherit; }
+.filterField input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.summary { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.add { color: var(--cmp-added); }
+.del { color: var(--cmp-deleted); }
+
+.progress { flex: none; height: 2px; margin-top: -2px; background: linear-gradient(90deg, transparent, var(--vscode-progressBar-background), transparent) no-repeat; background-size: 40% 100%; animation: cmpProgress 1.2s linear infinite; position: relative; z-index: 2; }
+@keyframes cmpProgress { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) { .progress { animation: none; background: var(--vscode-progressBar-background); opacity: 0.6; } }
+.banner { display: flex; align-items: center; gap: 8px; flex: none; min-height: 32px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--vscode-inputValidation-errorBorder, var(--cmp-border)); background: var(--vscode-inputValidation-errorBackground, transparent); color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground)); }
+.banner > svg { color: var(--vscode-errorForeground); }
+.banner .msg { flex: 1; min-width: 0; }
+
+/* Main split */
+.cmpMain { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.treePane { position: relative; display: flex; flex-direction: column; flex: 0 0 42%; min-height: 0; }
+.sash { flex: none; height: 5px; margin: -2px 0; position: relative; z-index: 3; cursor: row-resize; }
+.sash::after { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 1px; background: var(--vscode-editorGroup-border, var(--cmp-border)); }
+.sash:hover::after, .sash:focus-visible::after { height: 3px; top: 1px; background: var(--cmp-focus); }
+.filePane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.fileBody { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* The two sides: each is chosen above its own column */
+.heads, .colHead, .trow, .crow { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); }
+.heads { flex: none; align-items: center; height: 35px; padding-right: var(--reserve); border-bottom: 1px solid var(--cmp-border); }
+.heads .ib { justify-self: center; }
+.side { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; margin: 0 2px; padding: 0 5px 0 3px; border: 1px solid var(--cmp-input-border); border-radius: 3px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); cursor: pointer; white-space: nowrap; text-align: left; }
+.side:hover { background: var(--vscode-list-hoverBackground); }
+.side .label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.side .sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--cmp-muted); font-size: 12px; }
+.side .i:last-child { color: var(--cmp-muted); }
+
+/* Aligned trees */
+.tree { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; outline: 0; }
+.tree:focus-visible .trow.active { outline: 1px solid var(--cmp-focus); outline-offset: -1px; }
+.treeSpacer { position: relative; }
+.trow { position: absolute; left: 0; right: calc(var(--reserve) - var(--sbw)); height: 22px; cursor: pointer; }
+.trow:hover { background: var(--vscode-list-hoverBackground); }
+.trow[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
+.tree:focus .trow[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, inherit); }
+.cell { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 calc(6px + var(--d, 0) * 14px); white-space: nowrap; }
+.cell .name { overflow: hidden; text-overflow: ellipsis; }
+.cell.gap { background: repeating-linear-gradient(135deg, var(--cmp-filler) 0 4px, transparent 4px 8px); }
+.cell.same .name { color: var(--cmp-muted); }
+.cell .count { margin-left: auto; padding-left: 8px; color: var(--cmp-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cell .lines { margin-left: auto; padding-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chev { display: inline-flex; flex: none; width: 16px; justify-content: center; color: var(--cmp-muted); }
+.mid { display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--cmp-border); border-right: 1px solid var(--cmp-border); font: 600 12px/1 var(--vscode-editor-font-family, monospace); }
+.st-A { color: var(--cmp-added); }
+.st-M { color: var(--cmp-modified); }
+.st-D { color: var(--cmp-deleted); }
+.st-R { color: var(--cmp-renamed); }
+.st-U { color: var(--cmp-untracked); }
+.treeEmpty, .fileEmpty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px 24px; text-align: center; color: var(--vscode-foreground); }
+.treeEmpty { position: absolute; inset: 35px 0 0 0; background: var(--vscode-editor-background); }
+.treeEmpty p, .fileEmpty p { margin: 0; max-width: 60ch; }
+.fileEmpty { flex: 1; color: var(--cmp-muted); }
+.fileEmpty .err { color: var(--vscode-errorForeground); display: flex; align-items: center; gap: 6px; }
+
+/* Text compare */
+.paneHead { display: flex; align-items: center; gap: 8px; flex: none; height: 34px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--cmp-border); white-space: nowrap; }
+.filePane.empty .paneHead { display: none; }
+.paneHead > .i { color: var(--cmp-muted); }
+.paneHead .path { overflow: hidden; text-overflow: ellipsis; min-width: 40px; }
+.paneHead .dir { color: var(--cmp-muted); }
+.paneHead .info { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.paneHead .status { font: 600 12px/1 var(--vscode-editor-font-family, monospace); }
+.paneHead .lines, .paneHead .position { font-size: 12px; font-variant-numeric: tabular-nums; }
+.paneHead .renamed { color: var(--cmp-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.paneHead .position { color: var(--cmp-muted); }
+.paneHead .ib + .ib { margin-left: -6px; }
+.paneHead .rule { flex: none; width: 1px; height: 16px; background: var(--cmp-border); }
+.colHead { flex: none; align-items: center; height: 24px; padding-right: var(--reserve); border-bottom: 1px solid var(--cmp-border); color: var(--cmp-muted); font-size: 12px; }
+.colHead > div { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px 0 6px; white-space: nowrap; }
+.colHead span { overflow: hidden; text-overflow: ellipsis; }
+
+.codeWrap { display: flex; flex: 1; min-height: 0; }
+/* Code is set out as in the editor: its font from the editor's variables, its size and spacing from its settings */
+.code { position: relative; flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; font: var(--cmp-font-size, var(--vscode-editor-font-size, 14px))/var(--cmp-line, 19px) var(--vscode-editor-font-family, monospace); font-feature-settings: var(--vscode-editor-font-feature-settings, normal); font-weight: var(--vscode-editor-font-weight, normal); letter-spacing: var(--cmp-letter-spacing, 0px); color: var(--vscode-editor-foreground, var(--vscode-foreground)); }
+.code::-webkit-scrollbar { display: none; }
+.codeSpacer { position: relative; }
+.crow { position: absolute; left: 0; right: 0; height: var(--cmp-line, 19px); }
+.gut { border-left: 1px solid var(--cmp-border); border-right: 1px solid var(--cmp-border); user-select: none; }
+/* The change the reader is on is marked between the two sides */
+.crow.cur .gut { background: var(--cmp-current); border-color: var(--cmp-focus); }
+.ln { display: grid; grid-template-columns: var(--cmp-numbers, 52px) minmax(0, 1fr); min-width: 0; overflow: hidden; }
+.code[data-sel="left"] .ln:last-child, .code[data-sel="right"] .ln:first-child { user-select: none; }
+.ln .no { padding-right: 12px; text-align: right; color: var(--vscode-editorLineNumber-foreground, var(--cmp-muted)); font-variant-numeric: tabular-nums; user-select: none; background: var(--vscode-editor-background); position: relative; z-index: 1; }
+/* Line numbers stay opaque, in the line's own tint, when the text scrolls sideways beneath them */
+.ln.del .no { background: linear-gradient(var(--cmp-del-line), var(--cmp-del-line)), var(--vscode-editor-background); }
+.ln.add .no { background: linear-gradient(var(--cmp-ins-line), var(--cmp-ins-line)), var(--vscode-editor-background); }
+.ln .tx { white-space: pre; tab-size: var(--cmp-tab-size, 4); padding-right: 16px; }
+/* Changed lines are tinted, as in the diff editor; their text keeps the editor's colours, not the counts' */
+.ln.del { background: var(--cmp-del-line); color: inherit; }
+.ln.add { background: var(--cmp-ins-line); color: inherit; }
+.ln.del .chg { background: var(--cmp-del-text); border-radius: 2px; }
+.ln.add .chg { background: var(--cmp-ins-text); border-radius: 2px; }
+/* Syntax colours: the token colour classes and bracket colours are defined from the theme when a file's colours arrive */
+.tx .fi { font-style: italic; }
+.tx .fb { font-weight: bold; }
+.tx .fu { text-decoration: underline; }
+.tx .fs { text-decoration: line-through; }
+.tx .fu.fs { text-decoration: underline line-through; }
+/* The rest of a line over the editor's length limit, shown as the editor shows it */
+.tx .more { margin-left: 2px; padding: 4px; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: 2px; background: var(--vscode-button-background, var(--vscode-editor-background)); color: var(--vscode-button-foreground, var(--vscode-editor-foreground)); cursor: pointer; user-select: none; }
+.tx .more:hover { background: var(--vscode-button-hoverBackground); }
+.ln.fill { background: repeating-linear-gradient(135deg, var(--cmp-filler) 0 4px, transparent 4px 8px); }
+/* The strip beside the text is its scrollbar: it marks every change and the part in view */
+.map { position: relative; flex: none; width: var(--reserve); border-left: 1px solid var(--cmp-border); cursor: pointer; touch-action: none; }
+.map i { position: absolute; left: 4px; right: 3px; min-height: 3px; border-radius: 1px; }
+.map i.cur { left: 1px; right: 0; }
+.map i.M { background: var(--vscode-editorOverviewRuler-modifiedForeground, var(--cmp-modified)); }
+.map i.A { background: var(--vscode-editorOverviewRuler-addedForeground, var(--cmp-added)); }
+.map i.D { background: var(--vscode-editorOverviewRuler-deletedForeground, var(--cmp-deleted)); }
+.map .view { position: absolute; left: 0; right: 0; background: var(--vscode-scrollbarSlider-background); pointer-events: none; }
+.map:hover .view { background: var(--vscode-scrollbarSlider-hoverBackground, var(--vscode-scrollbarSlider-background)); }
+.hscroll { flex: none; height: 12px; overflow-x: auto; overflow-y: hidden; margin-right: var(--reserve); outline: 0; }
+.hscroll.none { visibility: hidden; height: 0; }
+.hscroll > div { height: 1px; }
+
+/* Side picker */
+.pickerLayer { position: fixed; inset: 0; z-index: 10; }
+.picker { position: absolute; display: flex; flex-direction: column; background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background)); color: var(--vscode-quickInput-foreground, var(--vscode-foreground)); border: 1px solid var(--vscode-widget-border, var(--cmp-border)); border-radius: 5px; box-shadow: 0 8px 24px var(--vscode-widget-shadow); overflow: hidden; }
+.pickerField { display: flex; align-items: center; gap: 6px; flex: none; margin: 6px; height: 28px; padding: 0 7px; border: 1px solid var(--cmp-focus); border-radius: 2px; background: var(--vscode-input-background); color: var(--cmp-muted); }
+.pickerField input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--vscode-input-foreground); font: inherit; }
+.pickerField input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.pickerList { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 6px; }
+.pickerGroup { padding: 8px 12px 2px; font-size: 12px; color: var(--cmp-muted); }
+.pickerMore { padding: 2px 12px 2px 36px; font-size: 12px; color: var(--cmp-muted); }
+.pickerOption { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 26px; padding: 0 12px; cursor: pointer; }
+.pickerOption:hover { background: var(--vscode-list-hoverBackground); }
+.pickerOption.active { background: var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-quickInputList-focusForeground, var(--vscode-list-activeSelectionForeground, inherit)); }
+.pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.pdetail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--cmp-muted); font-size: 12px; }
+.pickerOption.active .pdetail, .pickerOption.active .pmeta { color: inherit; opacity: 0.8; }
+.pmeta { color: var(--cmp-muted); font-size: 12px; font-variant-numeric: tabular-nums; display: inline-flex; white-space: nowrap; }
+.pickerEmpty { padding: 10px 12px; color: var(--cmp-muted); }
+.pickerEmpty.err { display: flex; align-items: center; gap: 8px; color: var(--vscode-errorForeground); }
+.pickerEmpty.err span { flex: 1; min-width: 0; }
+
+/* Narrow editor groups: the words that only repeat what an icon or number already says go first */
+@media (max-width: 760px) {
+	.summary .words, .side .sub { display: none; }
+	.side .label { flex: 1 1 auto; }
+}
+@media (max-width: 520px) {
+	.filterField { flex: 1 1 120px; }
+	.position .words, .paneHead .renamed, .paneHead .lines, .cell .count { display: none; }
+	.ln { grid-template-columns: 40px minmax(0, 1fr); }
+	.ln .no { padding-right: 8px; }
+	.pname { max-width: 160px; }
+}

@@ -2,6 +2,7 @@ import { RepositoryTools } from './repositoryTools';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AvatarManager } from './avatarManager';
+import { CompareView } from './compareView';
 import { getConfig } from './config';
 import { DataSource, GitConfigKey } from './dataSource';
 import { ExtensionState } from './extensionState';
@@ -286,6 +287,9 @@ export class GitGraphityView extends Disposable {
 					codeReview: msg.toHash !== UNCOMMITTED ? this.extensionState.getCodeReview(msg.repo, msg.fromHash + '-' + msg.toHash) : null,
 					refresh: msg.refresh
 				});
+				break;
+			case 'openCompare':
+				CompareView.show(this.extensionPath, this.dataSource, this.logger, msg.repo, msg.left, msg.right, msg.pick);
 				break;
 			case 'copyFilePath':
 				this.sendMessage({

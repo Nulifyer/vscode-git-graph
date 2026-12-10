@@ -50,6 +50,11 @@
 			},
 			{
 				"category": "Git Graphity",
+				"command": "git-graphity.compare",
+				"title": "Compare Branches, Tags or Commits..."
+			},
+			{
+				"category": "Git Graphity",
 				"command": "git-graphity.clearAvatarCache",
 				"title": "Clear Avatar Cache"
 			},
@@ -1502,7 +1507,9 @@
 	},
 	"dependencies": {
 		"fzf": "0.5.2",
-		"iconv-lite": "0.7.3"
+		"iconv-lite": "0.7.3",
+		"vscode-oniguruma": "2.0.1",
+		"vscode-textmate": "9.4.1"
 	},
 	"devDependencies": {
 		"@stylistic/eslint-plugin": "5.10.0",

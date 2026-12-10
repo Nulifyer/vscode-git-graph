@@ -30,7 +30,8 @@ Search across the complete repository history with fuzzy matching, exact text, o
 
 ## From history to action
 
-- Inspect a commit's changed files in VS Code's diff editor. Compare any two commits and keep track of reviewed files.
+- Inspect a commit's changed files in VS Code's diff editor and keep track of reviewed files.
+- Compare any two branches, tags, commits or the working tree in the Compare view: both folder trees side by side, with each file's text colored as in the editor.
 - Create, switch, merge, rebase, and delete branches. Fetch, pull, push, tag, and stash from the graph.
 - List worktrees, create a separate workspace for another branch, and open it in VS Code.
 - Plan a linear interactive rebase visually. Reorder commits, choose actions, and use VS Code's merge editor to resolve conflicts.

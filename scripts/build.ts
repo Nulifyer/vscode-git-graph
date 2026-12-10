@@ -52,6 +52,18 @@ async function buildWeb() {
 		naming: 'out.min.js'
 	});
 	if (!result.success) throw new AggregateError(result.logs, 'Webview bundling failed');
+	// The Compare view is a separate page with its own module bundle
+	const compare = await Bun.build({
+		entrypoints: [path.join(root, 'web', 'compare', 'compareView.ts')],
+		target: 'browser',
+		format: 'iife',
+		minify: !debug,
+		sourcemap: debug ? 'external' : 'none',
+		outdir: path.join(root, 'media'),
+		naming: 'compare.min.js'
+	});
+	if (!compare.success) throw new AggregateError(compare.logs, 'Compare view bundling failed');
+	await writeFile(path.join(root, 'media', 'compare.min.css'), await readFile(path.join(root, 'web', 'styles', 'compare.css'), 'utf8'));
 	const styles = ['main', 'contextMenu', 'dialog', 'dropdown', 'findWidget', 'settingsWidget'];
 	const css = await Promise.all(styles.map(name => readFile(path.join(root, 'web', 'styles', name + '.css'), 'utf8')));
 	await writeFile(path.join(root, 'media', 'out.min.css'), css.join('\n'));

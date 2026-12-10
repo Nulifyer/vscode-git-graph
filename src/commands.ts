@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as vscode from 'vscode';
 import { AvatarManager } from './avatarManager';
+import { CompareView } from './compareView';
 import { getConfig } from './config';
 import { DataSource } from './dataSource';
 import { DiffDocProvider, decodeDiffDocUri } from './diffDocProvider';
@@ -8,7 +9,7 @@ import { CodeReviewData, CodeReviews, ExtensionState } from './extensionState';
 import { GitGraphityView } from './gitGraphityView';
 import { Logger } from './logger';
 import { RepoManager } from './repoManager';
-import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
+import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -47,6 +48,7 @@ export class CommandManager extends Disposable {
 
 		// Register Extension Commands
 		this.registerCommand('git-graphity.view', (arg) => this.view(arg));
+		this.registerCommand('git-graphity.compare', () => this.compare());
 		this.registerCommand('git-graphity.addGitRepository', () => this.addGitRepository());
 		this.registerCommand('git-graphity.removeGitRepository', () => this.removeGitRepository());
 		this.registerCommand('git-graphity.clearAvatarCache', () => this.clearAvatarCache());
@@ -121,6 +123,30 @@ export class CommandManager extends Disposable {
 		}
 
 		GitGraphityView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, loadRepo !== null ? { repo: loadRepo } : null);
+	}
+
+	/**
+	 * The method run when the `git-graphity.compare` command is invoked. Opens the Compare view on the current branch
+	 * and the working tree, with the left side's picker open.
+	 */
+	private async compare() {
+		const repos = this.repoManager.getRepos(), paths = getSortedRepositoryPaths(repos, getConfig().repoDropdownOrder);
+		let repo: string | null = vscode.window.activeTextEditor ? this.repoManager.getRepoContainingFile(getPathFromUri(vscode.window.activeTextEditor.document.uri)) : null;
+		if (repo === null) {
+			const lastActive = this.extensionState.getLastActiveRepo();
+			if (lastActive !== null && typeof repos[lastActive] !== 'undefined') repo = lastActive;
+		}
+		if (repo === null && paths.length === 1) repo = paths[0];
+		if (repo === null && paths.length > 1) {
+			const item = await vscode.window.showQuickPick(paths.map((path) => ({ label: repos[path].name || getRepoName(path), description: path })), { placeHolder: 'Select a repository to compare in:' });
+			if (!item) return;
+			repo = item.description;
+		}
+		if (repo === null) {
+			showErrorMessage('Git Graphity hasn\'t found a repository to compare in. Use "Git Graphity: Add Git Repository..." first.');
+			return;
+		}
+		CompareView.show(this.context.extensionPath, this.dataSource, this.logger, repo, 'HEAD', UNCOMMITTED, 'left');
 	}
 
 	/**

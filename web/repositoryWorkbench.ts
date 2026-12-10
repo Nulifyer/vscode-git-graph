@@ -22,7 +22,7 @@ class RepositoryWorkbench {
 			event.stopPropagation();
 			const bounds = more.getBoundingClientRect();
 			contextMenu.show([
-				[{ title: 'File history…', visible: true, onClick: () => this.search(true) }, { title: 'Worktrees…', visible: true, onClick: () => { this.worktrees().catch(error => this.error(error)); } }, { title: 'Visual rebase…', visible: true, onClick: () => this.rebase() }],
+				[{ title: 'Compare…', visible: true, onClick: () => this.view.openCompare('HEAD', UNCOMMITTED, 'left') }, { title: 'File history…', visible: true, onClick: () => this.search(true) }, { title: 'Worktrees…', visible: true, onClick: () => { this.worktrees().catch(error => this.error(error)); } }, { title: 'Visual rebase…', visible: true, onClick: () => this.rebase() }],
 				[{ title: 'Layout…', visible: true, onClick: () => this.layout() }, { title: 'Highlight selected ancestry', visible: true, onClick: () => this.view.highlightPath(this.view.getSelectedHash()) }, { title: 'Clear path highlight', visible: this.view.isPathHighlighted(), onClick: () => this.view.highlightPath(null) }],
 				[{ title: 'Operation status', visible: true, onClick: () => this.sync() }]
 			], false, null, new MouseEvent('contextmenu', { clientX: bounds.right, clientY: bounds.bottom }), document.getElementById('view')!, () => more.focus(), 'workflowMenu');
