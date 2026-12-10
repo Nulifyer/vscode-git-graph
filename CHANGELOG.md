@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.35.1 - 2026-12-10
+
+- Publish the 1.35.0 changes. Version 1.35.0 did not reach the Marketplace because a release check still expected the earlier commit comparison.
+
 ## 1.35.0 - 2026-12-10
 
 - Add a Compare view that shows two branches, tags, commits or the working tree side by side as aligned folder trees, with the selected file's text below. Show only the differences or every file, filter files by name, and swap the sides.
