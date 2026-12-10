@@ -499,29 +499,42 @@ export function viewScm(): Thenable<ErrorInfo> {
 
 /**
  * Open a new terminal, set up the Git executable, and optionally run a command.
+ *
+ * A terminal that only opens in the repository is the user's default terminal profile, as "Terminal: Create New Terminal"
+ * opens it, with the profile's name, icon, arguments and environment. A terminal that runs a command, or that needs a shell
+ * or a Git executable that the profile wouldn't have, is opened by Git Graphity instead.
  * @param cwd The working directory for the terminal.
  * @param gitPath The path of the Git executable.
  * @param command The command to run.
  * @param name The name for the terminal.
  */
 export function openGitTerminal(cwd: string, gitPath: string, command: string | null, name: string) {
-	let p = process.env['PATH'] || '', sep = isWindows() ? ';' : ':';
-	if (p !== '' && !p.endsWith(sep)) p += sep;
-	p += path.dirname(gitPath);
-
-	const options: vscode.TerminalOptions = {
-		cwd: cwd,
-		name: 'Git Graphity: ' + name,
-		env: { 'PATH': p }
-	};
+	const sep = isWindows() ? ';' : ':', current = process.env['PATH'] || '';
+	// A Git executable found by name is already on the PATH. Adding its folder (".") would run programs from the current folder.
+	const gitFolder = path.isAbsolute(gitPath) ? path.dirname(gitPath) : null;
+	const addGitFolder = gitFolder !== null && !current.split(sep).includes(gitFolder);
 	const shell = getConfig().integratedTerminalShell;
-	if (shell !== '') options.shellPath = shell;
 
-	const terminal = vscode.window.createTerminal(options);
-	if (command !== null) {
-		terminal.sendText('git ' + command);
+	if (command === null && shell === '' && !addGitFolder) {
+		vscode.commands.executeCommand('workbench.action.terminal.newWithCwd', { cwd: cwd }).then(() => { }, () => openTerminal());
+		return;
 	}
-	terminal.show();
+	openTerminal();
+
+	function openTerminal() {
+		const options: vscode.TerminalOptions = {
+			cwd: cwd,
+			name: 'Git Graphity: ' + name
+		};
+		if (addGitFolder) options.env = { 'PATH': current === '' ? gitFolder! : current + (current.endsWith(sep) ? '' : sep) + gitFolder };
+		if (shell !== '') options.shellPath = shell;
+
+		const terminal = vscode.window.createTerminal(options);
+		if (command !== null) {
+			terminal.sendText('git ' + command);
+		}
+		terminal.show();
+	}
 }
 
 /**

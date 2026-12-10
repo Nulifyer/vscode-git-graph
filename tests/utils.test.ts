@@ -1,5 +1,6 @@
 import * as date from './mocks/date';
 import { mockSpyOnSpawn } from './mocks/spawn';
+import { waitForExpect } from './helpers/expectations';
 import * as vscode from './mocks/vscode';
 jest.mock('vscode', () => vscode, { virtual: true });
 jest.mock('../src/dataSource');
@@ -1736,6 +1737,53 @@ describe('openGitTerminal', () => {
 		});
 		expect(terminal.sendText).toHaveBeenCalledWith('git rebase');
 		expect(terminal.show).toHaveBeenCalled();
+	});
+
+	it('Should open the default terminal profile in the repository when Git is already on the PATH', async () => {
+		// Setup
+		process.env.PATH = '/usr/bin:/path/to/git';
+		vscode.commands.executeCommand.mockResolvedValueOnce(undefined);
+
+		// Run
+		openGitTerminal('/path/to/repo', '/path/to/git/git', null, 'Name');
+
+		// Assert
+		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.terminal.newWithCwd', { cwd: '/path/to/repo' });
+		await waitForExpect(() => expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(1));
+		expect(vscode.window.createTerminal).not.toHaveBeenCalled();
+	});
+
+	it('Should open the default terminal profile when Git is found by name, without adding the current folder to the PATH', () => {
+		// Setup
+		vscode.commands.executeCommand.mockResolvedValueOnce(undefined);
+
+		// Run
+		openGitTerminal('/path/to/repo', 'git', null, 'Name');
+
+		// Assert
+		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.terminal.newWithCwd', { cwd: '/path/to/repo' });
+		expect(vscode.window.createTerminal).not.toHaveBeenCalled();
+	});
+
+	it('Should open a terminal itself when the default terminal profile can\'t be opened', async () => {
+		// Setup
+		vscode.commands.executeCommand.mockRejectedValueOnce(new Error());
+
+		// Run
+		openGitTerminal('/path/to/repo', 'git', null, 'Name');
+
+		// Assert
+		await waitForExpect(() => expect(vscode.window.createTerminal).toHaveBeenCalledWith({ cwd: '/path/to/repo', name: 'Git Graphity: Name' }));
+		expect(terminal.show).toHaveBeenCalled();
+	});
+
+	it('Should run a git command without changing the PATH when Git is found by name', () => {
+		// Run
+		openGitTerminal('/path/to/repo', 'git', 'rebase', 'Name');
+
+		// Assert
+		expect(vscode.window.createTerminal).toHaveBeenCalledWith({ cwd: '/path/to/repo', name: 'Git Graphity: Name' });
+		expect(terminal.sendText).toHaveBeenCalledWith('git rebase');
 	});
 });
 
