@@ -502,14 +502,26 @@ describe('GitGraphityView', () => {
 		});
 
 		afterEach(() => {
-			expect(spyOnRepoFileWatcherMute).toHaveBeenCalledWith();
+			expect(spyOnRepoFileWatcherUnmute).toHaveBeenCalledTimes(spyOnRepoFileWatcherMute.mock.calls.length);
+		});
+
+		it('Holds back refreshes while running a Git action', async () => {
+			jest.spyOn(dataSource, 'fetch').mockResolvedValueOnce(null);
+			await GitGraphityView.currentPanel!['respondToMessage']({ command: 'fetch', repo: '/path/to/repo', name: null, prune: false, pruneTags: false });
+			expect(spyOnRepoFileWatcherMute).toHaveBeenCalledTimes(1);
 			expect(spyOnRepoFileWatcherUnmute).toHaveBeenCalledWith();
 		});
 
+		it('Doesn\'t hold back refreshes for commands that only read', async () => {
+			jest.spyOn(dataSource, 'getConfig').mockResolvedValueOnce({ config: null, error: null });
+			await GitGraphityView.currentPanel!['respondToMessage']({ command: 'loadConfig', repo: '/path/to/repo', remotes: [] });
+			expect(spyOnRepoFileWatcherMute).not.toHaveBeenCalled();
+		});
+
 		it('Restores watcher state when a request rejects', async () => {
-			const failure = new Error('storage failed');
-			jest.spyOn(extensionState, 'setGlobalViewState').mockRejectedValueOnce(failure);
-			await expect(GitGraphityView.currentPanel!['respondToMessage']({ command: 'setGlobalViewState', state: { alwaysAcceptCheckoutCommit: false, issueLinkingConfig: null, pushTagSkipRemoteCheck: false } })).rejects.toBe(failure);
+			const failure = new Error('fetch failed');
+			jest.spyOn(dataSource, 'fetch').mockRejectedValueOnce(failure);
+			await expect(GitGraphityView.currentPanel!['respondToMessage']({ command: 'fetch', repo: '/path/to/repo', name: null, prune: false, pruneTags: false })).rejects.toBe(failure);
 			expect(spyOnRepoFileWatcherUnmute).toHaveBeenCalledTimes(1);
 		});
 

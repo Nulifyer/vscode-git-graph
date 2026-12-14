@@ -13,6 +13,15 @@ import { ErrorInfo, GitConfigLocation, GitGraphityViewInitialState, GitPushBranc
 import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
 import { Disposable, toDisposable } from './utils/disposable';
 
+/** Commands that don't change the repository, so file events don't need to be held back while they run. */
+const READ_ONLY_COMMANDS: ReadonlySet<RequestMessage['command']> = new Set<RequestMessage['command']>([
+	'commitDetails', 'compareCommits', 'openCompare', 'copyFilePath', 'copyToClipboard', 'createArchive',
+	'endCodeReview', 'fetchAvatar', 'loadRepoPaths', 'loadConfig', 'loadRepos', 'openExtensionSettings',
+	'openExternalDirDiff', 'openExternalUrl', 'openFile', 'openTerminal', 'rescanForRepos', 'setGlobalViewState',
+	'setRepoState', 'setWorkspaceViewState', 'showErrorMessage', 'startCodeReview', 'tagDetails', 'updateCodeReview',
+	'viewDiff', 'viewDiffWithWorkingFile', 'viewFileAtRevision', 'viewScm'
+]);
+
 /**
  * Manages the Git Graphity View.
  */
@@ -159,7 +168,7 @@ export class GitGraphityView extends Disposable {
 			if (this.panel.visible) {
 				this.sendMessage({ command: 'refresh' });
 			}
-		});
+		}, (repo) => this.dataSource.getGitDirs(repo));
 
 		// Render the content of the Webview
 		this.update();
@@ -175,11 +184,19 @@ export class GitGraphityView extends Disposable {
 		if (msg.command === 'repositoryTool' && ['search', 'operation', 'worktrees', 'openWorktree', 'openConflict'].includes(msg.tool?.kind)) {
 			await this.handleMessage(msg); return;
 		}
+		if (READ_ONLY_COMMANDS.has(msg.command)) {
+			await this.handleMessage(msg); return;
+		}
+		const isLoad = msg.command === 'loadRepoInfo' || msg.command === 'loadCommits';
 		this.repoFileWatcher.mute();
 		try {
 			await this.handleMessage(msg);
 		} finally {
-			this.repoFileWatcher.unmute();
+			if (isLoad) {
+				this.repoFileWatcher.unmuteAfterLoad();
+			} else {
+				this.repoFileWatcher.unmute();
+			}
 		}
 	}
 
@@ -460,6 +477,12 @@ export class GitGraphityView extends Disposable {
 				break;
 			case 'loadRepoInfo':
 				this.loadRepoInfoRefreshId = msg.refreshId;
+				// Start watching before loading, so changes made while loading are noticed
+				if (msg.repo !== this.currentRepo) {
+					this.currentRepo = msg.repo;
+					this.extensionState.setLastActiveRepo(msg.repo);
+					this.repoFileWatcher.start(msg.repo);
+				}
 				let repoInfo = await this.dataSource.getRepoInfo(msg.repo, msg.showRemoteBranches, msg.showStashes, msg.hideRemotes), isRepo = true;
 				if (repoInfo.error) {
 					// If an error occurred, check to make sure the repo still exists
@@ -472,11 +495,6 @@ export class GitGraphityView extends Disposable {
 					...repoInfo,
 					isRepo: isRepo
 				});
-				if (msg.repo !== this.currentRepo) {
-					this.currentRepo = msg.repo;
-					this.extensionState.setLastActiveRepo(msg.repo);
-					this.repoFileWatcher.start(msg.repo);
-				}
 				break;
 			case 'loadRepos':
 				if (!msg.check || !await this.repoManager.checkReposExist()) {

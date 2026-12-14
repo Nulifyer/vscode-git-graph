@@ -59,7 +59,7 @@ export class CompareView extends Disposable {
 			retainContextWhenHidden: true
 		});
 		this.panel.iconPath = new vscode.ThemeIcon('diff-multiple');
-		this.watcher = new RepoFileWatcher(logger, () => this.post({ command: 'refresh' }));
+		this.watcher = new RepoFileWatcher(logger, () => this.post({ command: 'refresh' }), (cwd) => dataSource.getGitDirs(cwd));
 
 		this.registerDisposables(
 			toDisposable(() => {

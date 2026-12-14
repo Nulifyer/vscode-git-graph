@@ -4407,6 +4407,24 @@ describe('DataSource', () => {
 		});
 	});
 
+	describe('getGitDirs', () => {
+		it('Should return a single directory for a repository containing its Git data', async () => {
+			mockGitSuccessOnce('/path/to/repo/.git\n.git\n');
+			expect(await dataSource.getGitDirs('/path/to/repo')).toEqual(['/path/to/repo/.git']);
+		});
+
+		it('Should return both directories of a linked worktree', async () => {
+			mockGitSuccessOnce('/path/to/main/.git/worktrees/linked\n/path/to/main/.git\n');
+			expect(await dataSource.getGitDirs('/path/to/linked')).toEqual(['/path/to/main/.git/worktrees/linked', '/path/to/main/.git']);
+		});
+
+		it('Should run Git without optional locks', async () => {
+			mockGitSuccessOnce('/path/to/repo/.git\n.git\n');
+			await dataSource.getGitDirs('/path/to/repo');
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', ['rev-parse', '--absolute-git-dir', '--git-common-dir'], expect.objectContaining({ env: expect.objectContaining({ GIT_OPTIONAL_LOCKS: '0' }) }));
+		});
+	});
+
 	describe('repoRoot', () => {
 		let platform: NodeJS.Platform;
 		beforeEach(() => {

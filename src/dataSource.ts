@@ -587,6 +587,18 @@ export class DataSource extends Disposable {
 	}
 
 	/**
+	 * Get the directories containing the Git data of a repository. Linked worktrees have two: their own, and the one shared with the main worktree.
+	 * @param repo The path of the repository.
+	 * @returns The paths of the directories.
+	 */
+	public getGitDirs(repo: string) {
+		return this.spawnGit(['rev-parse', '--absolute-git-dir', '--git-common-dir'], repo, (stdout) => {
+			const gitDirs = stdout.trim().split(EOL_REGEX).map((gitDir) => getPathFromUri(vscode.Uri.file(path.resolve(repo, gitDir))));
+			return [...new Set(gitDirs)];
+		});
+	}
+
+	/**
 	 * Get the root of the repository containing the specified path.
 	 * @param pathOfPotentialRepo The path that is potentially a repository (or is contained within a repository).
 	 * @returns STRING => The root of the repository, NULL => `pathOfPotentialRepo` is not in a repository.
@@ -1910,7 +1922,8 @@ export class DataSource extends Disposable {
 		if (this.gitExecutable === null) return Promise.reject(UNABLE_TO_FIND_GIT_MSG);
 		const output = resolveSpawnOutput(cp.spawn(this.gitExecutable.path, args, {
 			cwd: repo,
-			env: Object.assign({}, process.env, this.askpassEnv, env)
+			// Without optional locks `git status` doesn't write to the index. Such a write would be seen as a change, and cause another refresh.
+			env: Object.assign({}, process.env, this.askpassEnv, { GIT_OPTIONAL_LOCKS: '0' }, env)
 		}));
 		this.logger.logCmd('git', args);
 		return output.then(([status, stdout, stderr]) => {

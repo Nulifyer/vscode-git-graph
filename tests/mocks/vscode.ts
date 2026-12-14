@@ -156,6 +156,18 @@ export class Uri implements vscode.Uri {
 	}
 }
 
+export class RelativePattern {
+	public readonly baseUri: Uri;
+	public readonly base: string;
+	public readonly pattern: string;
+
+	constructor(base: Uri, pattern: string) {
+		this.baseUri = base;
+		this.base = base.fsPath;
+		this.pattern = pattern;
+	}
+}
+
 export enum FileType {
 	Unknown = 0,
 	File = 1,
@@ -190,15 +202,17 @@ export const window = {
 	createStatusBarItem: jest.fn(() => mocks.statusBarItem),
 	createWebviewPanel: jest.fn(createWebviewPanel),
 	createTerminal: jest.fn(() => mocks.terminal),
+	onDidChangeWindowState: jest.fn((_: (state: { focused: boolean }) => void) => ({ dispose: jest.fn() })),
 	showErrorMessage: jest.fn(),
 	showInformationMessage: jest.fn(),
 	showOpenDialog: jest.fn(),
 	showQuickPick: jest.fn(),
-	showSaveDialog: jest.fn()
+	showSaveDialog: jest.fn(),
+	state: { focused: true, active: true }
 };
 
 export const workspace = {
-	createFileSystemWatcher: jest.fn(() => ({
+	createFileSystemWatcher: jest.fn((_: string | RelativePattern) => ({
 		onDidCreate: jest.fn(),
 		onDidChange: jest.fn(),
 		onDidDelete: jest.fn(),
