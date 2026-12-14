@@ -1,5 +1,12 @@
 # Change Log
 
+## 1.36.1 - 2026-12-14
+
+- Refresh the graph after changes made while it is loading or running a Git action. Such changes were ignored, so a push soon after a commit could leave the graph out of date until you clicked Refresh.
+- Refresh the graph and the Compare view when you return to the VS Code window, in case VS Code missed a change.
+- Refresh while files keep changing, such as during a long build. Each change used to postpone the refresh again.
+- Refresh repositories outside the open folders, and linked worktrees when you commit in them.
+
 ## 1.36.0 - 2026-12-10
 
 - Replace the Find and Search history buttons with one search box in the top bar (Ctrl/Cmd+F). Type to find commits among those loaded, search all history, or filter the graph to a file or folder.
