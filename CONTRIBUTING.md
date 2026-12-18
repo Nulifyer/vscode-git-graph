@@ -4,7 +4,7 @@ Use the [issue tracker](https://github.com/Nulifyer/vscode-git-graph/issues) for
 
 ## Set up
 
-Use Bun 1.4.3, Node 24 or newer, Git, and VS Code 1.141.0 or newer.
+Use Bun 1.4.3, Node 24.5 or newer, Git, and VS Code 1.141.0 or newer.
 
 ```bash
 bun install --frozen-lockfile
