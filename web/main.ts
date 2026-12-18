@@ -2271,8 +2271,7 @@ class GitGraphityView {
 		this.revealFoldedCommit(hash);
 		const index = this.getCommitId(hash);
 		if (index === null) return;
-		const expansion = this.expandedCommit && !this.isCdvDocked() && index > this.expandedCommit.index ? this.gitRepos[this.currentRepo].cdvHeight : 0;
-		const controlsHeight = this.getControlsHeight(), top = controlsHeight + 31 + index * 24 + expansion;
+		const controlsHeight = this.getControlsHeight(), top = this.getCommitRowTop(index);
 		// Rows that scroll under the top bar are out of view
 		if (alwaysCenterCommit || top < this.viewElem.scrollTop + controlsHeight + 1 || top + 24 > this.viewElem.scrollTop + this.viewElem.clientHeight) {
 			this.viewElem.scrollTop = Math.max(0, top + 12 - this.viewElem.clientHeight / 2);
@@ -2283,6 +2282,62 @@ class GitGraphityView {
 			elem.classList.add('flash');
 			setTimeout(() => elem.classList.remove('flash'), 850);
 		}
+	}
+
+	/**
+	 * The offset of a table row from the top of the view's content, counting the commit details open above it.
+	 */
+	private getCommitRowTop(index: number) {
+		const expansion = this.expandedCommit && !this.isCdvDocked() && index > this.expandedCommit.index ? this.gitRepos[this.currentRepo].cdvHeight : 0;
+		return this.getControlsHeight() + 31 + index * 24 + expansion;
+	}
+
+	/**
+	 * Move keyboard focus to a row of the table and scroll just far enough to show it. The first row also shows
+	 * the column headers above it, and the last row the footer below it.
+	 */
+	private focusCommitRow(index: number) {
+		const view = this.viewElem, controlsHeight = this.getControlsHeight();
+		if (index === 0) {
+			view.scrollTop = 0;
+		} else if (index === this.commits.length - 1) {
+			view.scrollTop = view.scrollHeight;
+		} else {
+			const top = this.getCommitRowTop(index);
+			// Rows that scroll under the top bar are out of view
+			if (top < view.scrollTop + controlsHeight + 1) view.scrollTop = top - controlsHeight;
+			else if (top + 24 > view.scrollTop + view.clientHeight) view.scrollTop = top + 24 - view.clientHeight;
+		}
+		this.updateViewport();
+		const elem = findCommitElemWithId(getCommitElems(), index);
+		if (elem === null) return;
+		// The estimate above uses nominal heights, so measure the drawn row and take up any difference
+		const row = elem.getBoundingClientRect(), bounds = view.getBoundingClientRect();
+		const visibleTop = bounds.top + controlsHeight + 1, visibleBottom = bounds.top + view.clientHeight;
+		const shift = row.top < visibleTop ? row.top - visibleTop : row.bottom > visibleBottom ? row.bottom - visibleBottom : 0;
+		if (shift !== 0) {
+			view.scrollTop += shift;
+			this.updateViewport();
+		}
+		(findCommitElemWithId(getCommitElems(), index) ?? elem).focus({ preventScroll: true });
+	}
+
+	/**
+	 * Scroll the whole view to its top or bottom, for Home and End when no row of the table has focus.
+	 */
+	private scrollViewToEdge(top: boolean) {
+		this.viewElem.scrollTop = top ? 0 : this.viewElem.scrollHeight;
+		this.updateViewport();
+	}
+
+	/**
+	 * Whether Home and End pressed on this element should scroll the history view. Text fields keep them for the
+	 * caret, and the commit details keep them for their own content.
+	 */
+	private isViewScrollKeyTarget(target: EventTarget | null) {
+		if (!(target instanceof HTMLElement)) return true;
+		if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable) return false;
+		return target.closest('#cdv') === null;
 	}
 
 	private loadMoreCommits() {
@@ -2439,6 +2494,10 @@ class GitGraphityView {
 					const elem = this.ensureCommitElement(this.commits[newHashIndex].hash);
 					if (elem !== null) this.loadCommitDetails(elem);
 				}
+			} else if ((e.key === 'Home' || e.key === 'End') && !e.shiftKey && !e.altKey && this.isViewScrollKeyTarget(e.target)) {
+				// Home and End scroll the history view from anywhere outside a text field or the commit details
+				handledEvent(e);
+				this.scrollViewToEdge(e.key === 'Home');
 			} else if (e.key && (e.ctrlKey || e.metaKey)) {
 				const key = e.key.toLowerCase(), keybindings = this.config.keybindings;
 				if (key === keybindings.scrollToStash) {
@@ -2575,7 +2634,7 @@ class GitGraphityView {
 			} else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
 				handledEvent(event);
 				const next = event.key === 'Home' ? 0 : event.key === 'End' ? this.commits.length - 1 : Math.max(0, Math.min(this.commits.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
-				this.ensureCommitElement(this.commits[next].hash)?.focus({ preventScroll: true });
+				this.focusCommitRow(next);
 			}
 		});
 

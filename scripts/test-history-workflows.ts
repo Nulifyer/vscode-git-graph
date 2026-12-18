@@ -60,6 +60,25 @@ const probe = `
     require(rows().at(-1).dataset.id==='1004','Oldest row appears at bottom');
     const last=rows().at(-1); last.focus(); last.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true})); await frames();
     require(document.activeElement.dataset.id==='0','Keyboard Home reveals first commit');
+    require(view.scrollTop===0,'Keyboard Home scrolls to the top');
+    // A few rows down, the first row is still rendered above the view, and Ctrl+Home must still scroll to it
+    view.scrollTo({top:240,behavior:'instant'}); await frames();
+    const near=rows().find(row=>row.getBoundingClientRect().top>=view.getBoundingClientRect().top+120);
+    near.focus({preventScroll:true}); near.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',ctrlKey:true,bubbles:true})); await frames();
+    require(view.scrollTop===0 && document.activeElement.dataset.id==='0','Ctrl+Home on a row near the top scrolls to the top');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true})); await frames();
+    require(document.activeElement.dataset.id==='1004' && view.scrollTop+view.clientHeight>=view.scrollHeight-1,'Keyboard End scrolls to the last commit');
+    for(let i=0;i<30;i++) document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+    await frames();
+    const stepped=document.activeElement.getBoundingClientRect();
+    require(document.activeElement.dataset.id==='974' && stepped.top>=view.getBoundingClientRect().top && stepped.bottom<=view.getBoundingClientRect().bottom,'Arrow keys keep the focused row in view');
+    // With nothing focused, Home and End scroll the view itself
+    document.activeElement.blur(); view.scrollTo({top:view.scrollHeight/2,behavior:'instant'}); await frames();
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',ctrlKey:true,bubbles:true})); await frames();
+    require(view.scrollTop===0,'Ctrl+Home with nothing focused scrolls to the top');
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'End',ctrlKey:true,bubbles:true})); await frames();
+    require(view.scrollTop+view.clientHeight>=view.scrollHeight-1,'Ctrl+End with nothing focused scrolls to the bottom');
+    view.scrollTo({top:0,behavior:'instant'}); await frames(); rows().find(row=>row.dataset.id==='0').focus();
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));
     require(document.querySelector('[role=menu] [role=menuitem]')===document.activeElement,'Keyboard context menu focuses its first action');
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
