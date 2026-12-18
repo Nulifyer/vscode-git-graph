@@ -1,0 +1,10 @@
+# Store and check out every text file with LF line endings, on every platform
+* text=auto eol=lf
+
+*.png binary
+*.gif binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.vsix binary
