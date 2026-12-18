@@ -1,4 +1,4 @@
-import { CompareEditorOptions, CompareEntry, CompareFileContent, CompareInitialState, CompareLine, CompareMode, CompareOptions, ComparePaths, CompareRefs, CompareRequest, CompareResponse, CompareResult, CompareSyntax, CompareTreeFolder, CompareTreeRow, ParsedCompareDiff, SYNTAX_BOLD, SYNTAX_BRACKET_LEVELS, SYNTAX_ITALIC, SYNTAX_STRIKETHROUGH, SYNTAX_UNDERLINE, SYNTAX_UNEXPECTED_BRACKET, buildCompareTree, compareEditorOptions, compareEntryFor, compareOptions, describePendingSide, flattenCompareTree, parseUnifiedDiff, syntaxSegments, unpackSyntaxStyle } from '../../src/utils/compareModel';
+import { CompareEditorOptions, CompareEntry, CompareFileContent, CompareInitialState, CompareLine, CompareMode, CompareOptions, ComparePaths, CompareRefs, CompareRequest, CompareResponse, CompareResult, CompareSyntax, CompareTreeFolder, CompareTreeRow, ParsedCompareDiff, SYNTAX_BOLD, SYNTAX_BRACKET_LEVELS, SYNTAX_ITALIC, SYNTAX_STRIKETHROUGH, SYNTAX_UNDERLINE, SYNTAX_UNEXPECTED_BRACKET, buildCompareTree, compareEditorOptions, compareEntryFor, compareOptions, compareTreeToggles, describePendingSide, flattenCompareTree, parseUnifiedDiff, syntaxSegments, unpackSyntaxStyle } from '../../src/utils/compareModel';
 
 declare const compareInitialState: CompareInitialState;
 
@@ -88,7 +88,9 @@ const ICONS: { [name: string]: string } = {
 	check: '<path d="m3.5 8.25 3 3 6-6.5"/>',
 	alert: '<path d="M8 2 1.75 13.5h12.5z"/><path d="M8 6.5v3.25"/><circle class="f" cx="8" cy="11.5" r=".75"/>',
 	close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>',
-	whitespace: '<path d="M8.75 13.5v-11M11.5 13.5v-11M13 2.5H6.75a3 3 0 0 0 0 6h2"/>'
+	whitespace: '<path d="M8.75 13.5v-11M11.5 13.5v-11M13 2.5H6.75a3 3 0 0 0 0 6h2"/>',
+	expandAll: '<path d="M5.5 2.5h7a1 1 0 0 1 1 1v7"/><rect x="2.5" y="5" width="8.5" height="8.5" rx="1"/><path d="M4.5 9.25h4.5M6.75 7v4.5"/>',
+	collapseAll: '<path d="M5.5 2.5h7a1 1 0 0 1 1 1v7"/><rect x="2.5" y="5" width="8.5" height="8.5" rx="1"/><path d="M4.5 9.25h4.5"/>'
 };
 
 function icon(name: string, extra = '') {
@@ -324,6 +326,15 @@ class CompareApp {
 		const activePath = this.active >= 0 && this.active < this.rows.length ? this.rows[this.active].path : this.selected;
 		this.rows = flattenCompareTree(this.tree, { showAll: this.showAll, toggled: this.toggled, query: this.query });
 		this.active = activePath !== null ? this.rows.findIndex((row) => row.path === activePath) : -1;
+		// A row hidden in a closed folder leaves its place with that folder
+		if (this.active < 0 && activePath !== null) {
+			for (let i = this.rows.length - 1; i >= 0; i--) {
+				if (this.rows[i].kind === 'folder' && activePath.startsWith(this.rows[i].path)) {
+					this.active = i;
+					break;
+				}
+			}
+		}
 	}
 
 	/** Keep the selected file if it is still listed, otherwise select the first change. */
@@ -411,6 +422,10 @@ class CompareApp {
 			'<header class="cmpBar">' +
 				'<div class="seg" role="radiogroup" aria-label="Files to show" id="filterSeg"></div>' +
 				'<label class="filterField">' + icon('search') + '<input id="fileFilter" type="text" placeholder="Filter files" aria-label="Filter files" autocomplete="off" spellcheck="false"></label>' +
+				'<span class="tools">' +
+					'<button type="button" class="ib" id="expandAll" aria-label="Expand all folders">' + icon('expandAll') + '</button>' +
+					'<button type="button" class="ib" id="collapseAll" aria-label="Collapse all folders">' + icon('collapseAll') + '</button>' +
+				'</span>' +
 				'<div class="seg" role="radiogroup" aria-label="What to compare" id="modeSeg" hidden></div>' +
 				'<span class="modeNote" id="modeNote" hidden></span>' +
 				'<div class="spacer"></div><span class="summary" id="summary"></span>' +
@@ -442,7 +457,7 @@ class CompareApp {
 				'</section>' +
 			'</div>' +
 			'<div class="pickerLayer" id="pickerLayer" hidden></div>';
-		for (const id of ['filterSeg', 'fileFilter', 'modeSeg', 'modeNote', 'summary', 'refreshBtn', 'progress', 'banner', 'main', 'treePane', 'leftSide', 'swapSides', 'rightSide', 'tree', 'treeSpacer', 'treeEmpty', 'sash', 'filePane', 'filePath', 'fileInfo', 'position', 'prevBtn', 'nextBtn', 'whitespaceBtn', 'openBtn', 'fileBody', 'pickerLayer']) {
+		for (const id of ['filterSeg', 'fileFilter', 'expandAll', 'collapseAll', 'modeSeg', 'modeNote', 'summary', 'refreshBtn', 'progress', 'banner', 'main', 'treePane', 'leftSide', 'swapSides', 'rightSide', 'tree', 'treeSpacer', 'treeEmpty', 'sash', 'filePane', 'filePath', 'fileInfo', 'position', 'prevBtn', 'nextBtn', 'whitespaceBtn', 'openBtn', 'fileBody', 'pickerLayer']) {
 			this.el[id] = document.getElementById(id)!;
 		}
 
@@ -470,6 +485,8 @@ class CompareApp {
 				event.preventDefault();
 			}
 		});
+		this.el.expandAll.addEventListener('click', () => this.setAllFolders(true));
+		this.el.collapseAll.addEventListener('click', () => this.setAllFolders(false));
 		this.el.banner.addEventListener('click', (event) => {
 			const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act, notice = this.notice;
 			if (!act || notice === null) return;
@@ -677,6 +694,7 @@ class CompareApp {
 		}
 		this.el.treeEmpty.innerHTML = empty;
 		this.el.treeEmpty.hidden = empty === '';
+		this.renderFolderTools();
 		this.fitTree();
 		this.renderTreeRows();
 	}
@@ -748,6 +766,24 @@ class CompareApp {
 			this.selectTimer = setTimeout(() => this.selectFile(row), 90);
 		}
 		this.revealActive();
+	}
+
+	/** Open or close every folder. A filter opens every folder it matches inside, so the buttons wait until it is cleared. */
+	private setAllFolders(expanded: boolean) {
+		if (this.tree === null || this.query !== '' || !this.rows.some((row) => row.kind === 'folder' && row.expanded !== expanded)) return;
+		this.toggled = compareTreeToggles(this.tree, expanded);
+		this.refreshRows();
+		this.renderTree();
+		if (this.active >= 0) this.revealActive();
+	}
+
+	private renderFolderTools() {
+		const filtering = this.query !== '';
+		for (const [button, expanded, name] of [[this.el.expandAll, true, 'Expand'], [this.el.collapseAll, false, 'Collapse']] as const) {
+			const possible = !filtering && this.rows.some((row) => row.kind === 'folder' && row.expanded !== expanded);
+			button.setAttribute('aria-disabled', String(!possible));
+			button.title = name + ' all folders' + (filtering ? '. Clear the filter first: it opens every folder it matches inside.' : possible ? '' : '. They are all ' + (expanded ? 'expanded' : 'collapsed') + '.');
+		}
 	}
 
 	private toggleFolder(row: CompareTreeRow) {

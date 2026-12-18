@@ -59,6 +59,7 @@ svg.i .f { fill: currentColor; stroke: none; }
 .filterField:focus-within { border-color: var(--cmp-focus); }
 .filterField input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--vscode-input-foreground); font: inherit; }
 .filterField input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.tools { display: inline-flex; flex: none; }
 .summary { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .add { color: var(--cmp-added); }
 .del { color: var(--cmp-deleted); }

@@ -305,6 +305,22 @@ export function flattenCompareTree(root: CompareTreeFolder, view: CompareTreeVie
 	return rows;
 }
 
+/**
+ * The toggles that open every folder, or close every folder. Folders with changes start open and identical folders
+ * start closed, so each is toggled from that default where needed.
+ */
+export function compareTreeToggles(root: CompareTreeFolder, expanded: boolean) {
+	const toggled = new Set<string>();
+	const walk = (folder: CompareTreeFolder) => {
+		for (const child of folder.folders.values()) {
+			if ((child.changed > 0) !== expanded) toggled.add(child.path);
+			walk(child);
+		}
+	};
+	walk(root);
+	return toggled;
+}
+
 function compareNames(a: string, b: string) {
 	return a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 }

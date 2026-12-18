@@ -2,7 +2,7 @@ import * as vscode from './mocks/vscode';
 jest.mock('vscode', () => vscode, { virtual: true });
 
 import { UNCOMMITTED } from '../src/utils';
-import { CompareEntry, CompareRefs, WORKING_TREE, buildCompareTree, changedRanges, compareEditorOptions, compareEntryFor, compareOptions, compareSideLabel, describePendingSide, flattenCompareTree, linesAlike, matchesWords, packSyntaxStyle, parseNameStatus, parseNumStat, parseUnifiedDiff, queryWords, syntaxSegments, unpackSyntaxStyle, wholeFileDiff } from '../src/utils/compareModel';
+import { CompareEntry, CompareRefs, WORKING_TREE, buildCompareTree, changedRanges, compareEditorOptions, compareEntryFor, compareOptions, compareSideLabel, compareTreeToggles, describePendingSide, flattenCompareTree, linesAlike, matchesWords, packSyntaxStyle, parseNameStatus, parseNumStat, parseUnifiedDiff, queryWords, syntaxSegments, unpackSyntaxStyle, wholeFileDiff } from '../src/utils/compareModel';
 
 const entry = (status: CompareEntry['status'], newPath: string, oldPath = newPath): CompareEntry => ({ status, oldPath, newPath, additions: 1, deletions: 0 });
 const comparison = (entries: CompareEntry[], to: string | null = 'to', absentFolders: { left: string[], right: string[] } = { left: [], right: [] }) => ({ entries, to, absentFolders });
@@ -110,6 +110,16 @@ describe('buildCompareTree and flattenCompareTree', () => {
 		expect(rows(true).slice(0, 4).map((row) => row[0])).toEqual(['.github/', '.github/workflows/', '.github/workflows/build.yml', '.github/CODEOWNERS']);
 		// The shared row opens and closes as the innermost folder
 		expect(rows(false, ['.github/workflows/']).map((row) => row[0])).toEqual(['.github/workflows/', 'web/', 'web/compare/new/', 'web/compare/new/view.ts', 'web/main.ts']);
+	});
+
+	it('opens or closes every folder at once', () => {
+		const deep = buildCompareTree(comparison([entry('M', '.github/workflows/build.yml'), entry('M', 'web/main.ts')]), { left: ['.github/workflows/build.yml', '.github/CODEOWNERS', 'web/main.ts', 'docs/a/b.md'], right: ['.github/workflows/build.yml', '.github/CODEOWNERS', 'web/main.ts', 'docs/a/b.md'] });
+		const paths = (showAll: boolean, expanded: boolean) => flattenCompareTree(deep, { showAll, toggled: compareTreeToggles(deep, expanded), query: '' }).map((row) => row.path);
+		expect(paths(true, true)).toEqual(['.github/', '.github/workflows/', '.github/workflows/build.yml', '.github/CODEOWNERS', 'docs/a/', 'docs/a/b.md', 'web/', 'web/main.ts']);
+		expect(paths(true, false)).toEqual(['.github/', 'docs/a/', 'web/']);
+		// The same toggles hold when a folder shares its row with the one inside it
+		expect(paths(false, false)).toEqual(['.github/workflows/', 'web/']);
+		expect(paths(false, true)).toEqual(['.github/workflows/', '.github/workflows/build.yml', 'web/', 'web/main.ts']);
 	});
 
 	it('shows where a file moved from when it changed folder', () => {
