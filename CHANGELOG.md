@@ -1,5 +1,11 @@
 # Change Log
 
+## 1.37.2 - 2026-12-18
+
+- Scroll the graph to its top or bottom with **Ctrl+Home** and **Ctrl+End**, or **Home** and **End**, after clicking a commit. These keys did nothing then, and on a selected row near the top, Home selected the first commit without scrolling to it.
+- Keep the selected row in view while moving through commits with the arrow keys.
+- See where the history ends: once every commit is loaded, a "Start of history" line with the number of commits sits below the oldest one.
+
 ## 1.37.1 - 2026-12-18
 
 - Build the extension with updated development tools, which fixes the critical and high security advisories in them. The extension works as before.
