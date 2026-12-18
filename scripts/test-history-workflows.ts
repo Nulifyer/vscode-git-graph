@@ -78,6 +78,9 @@ const probe = `
     require(view.scrollTop===0,'Ctrl+Home with nothing focused scrolls to the top');
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'End',ctrlKey:true,bubbles:true})); await frames();
     require(view.scrollTop+view.clientHeight>=view.scrollHeight-1,'Ctrl+End with nothing focused scrolls to the bottom');
+    const historyEnd=document.getElementById('historyEnd');
+    require(/^Start of history · [0-9]+ commits$/.test(historyEnd?.textContent||''),'The end of a fully loaded history is marked: '+document.getElementById('footer').innerHTML);
+    require(historyEnd.getBoundingClientRect().top-rows().at(-1).getBoundingClientRect().bottom>=0 && view.getBoundingClientRect().bottom-historyEnd.getBoundingClientRect().top>=48,'Space below the oldest commit shows the end of the history');
     view.scrollTo({top:0,behavior:'instant'}); await frames(); rows().find(row=>row.dataset.id==='0').focus();
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));
     require(document.querySelector('[role=menu] [role=menuitem]')===document.activeElement,'Keyboard context menu focuses its first action');

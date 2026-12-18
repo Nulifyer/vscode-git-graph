@@ -1057,6 +1057,15 @@ class GitGraphityView {
 		this.renderGraph();
 	}
 
+	/**
+	 * The line under the oldest commit once the whole history is loaded, with space below it, so the end of the
+	 * history doesn't look like a view cut off at the window's edge.
+	 */
+	private renderHistoryEnd() {
+		const count = this.fullCommits.filter(commit => commit.hash !== UNCOMMITTED).length;
+		return count > 0 ? '<div id="historyEnd">Start of history · ' + count + (count === 1 ? ' commit' : ' commits') + '</div>' : '';
+	}
+
 	private renderGraph() {
 		if (typeof this.currentRepo === 'undefined') {
 			// Only render the graph if a repo is loaded (or a repo is currently being loaded)
@@ -1164,7 +1173,7 @@ class GitGraphityView {
 		html += spacer(this.commits.length - cursor);
 		this.tableElem.dataset.totalCommits = this.commits.length.toString();
 		this.tableElem.innerHTML = '<table aria-label="Git history" aria-rowcount="' + (this.commits.length + 1) + '">' + html + '</table>';
-		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</div>' : '';
+		this.footerElem.innerHTML = this.moreCommitsAvailable ? '<div id="loadMoreCommitsBtn" class="roundedBtn">Load More Commits</div>' : this.renderHistoryEnd();
 		this.makeTableResizable();
 		this.fitRefLabels();
 		this.findWidget.refresh();

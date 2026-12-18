@@ -989,6 +989,13 @@ body.tagLabelsRightAligned .gitRef.tag{
 #loadMoreCommitsBtn{
 	width:180px;
 }
+#historyEnd{
+	padding:12px 0 48px;
+	font-size:12px;
+	line-height:18px;
+	text-align:center;
+	color:var(--vscode-descriptionForeground);
+}
 #rescanForReposBtn{
 	width:350px;
 }
