@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.37.0 - 2026-12-18
+
+- Expand or collapse every folder in the Compare view at once with the **Expand all** and **Collapse all** buttons beside the file filter.
+
 ## 1.36.1 - 2026-12-14
 
 - Refresh the graph after changes made while it is loading or running a Git action. Such changes were ignored, so a push soon after a commit could leave the graph out of date until you clicked Refresh.
