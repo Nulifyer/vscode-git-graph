@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.37.1 - 2026-12-18
+
+- Build the extension with updated development tools, which fixes the critical and high security advisories in them. The extension works as before.
+
 ## 1.37.0 - 2026-12-18
 
 - Expand or collapse every folder in the Compare view at once with the **Expand all** and **Collapse all** buttons beside the file filter.
